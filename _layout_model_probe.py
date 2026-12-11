@@ -12,7 +12,7 @@ def family_from_keys(keys):
         if has('txtfusion.projector.weight') and has('first.weight'):
             return 'krea2'
         if has('embed_image_indicator.weight') and has('input_proj.weight'):
-            return 'ideogram4'
+            return 'ideogram46' if has('ref_latent_proj.weight') else 'ideogram4'
         if has('shared_block_modulation.weight') and has('layers.0.proj.ffn_up_gate.weight'):
             return 'moss_image'
         if has('content_mode_blocks.image.0.attn_out.weight') and has('single_stream_modulations.txt.lin.weight'):

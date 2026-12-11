@@ -3,6 +3,33 @@
 from .powder_inpaint import MODES
 
 
+def resolve_mode_value(graph, value, seen=None):
+    """Read a mode routed by primitives/PowderSwitcher without executing nodes.
+
+    Follow only the active channel. Arbitrary computation and cycles remain an
+    error rather than guessing whether to send the source image to the enhancer.
+    """
+    if isinstance(value, (str, int)):
+        return value
+    if not isinstance(value, list) or len(value) != 2:
+        raise ValueError('Enhancer Context: unsupported linked modes; use primitives and Powder Switcher.')
+    key = (str(value[0]), value[1])
+    seen = set() if seen is None else seen
+    if key in seen or len(seen) >= 32:
+        raise ValueError('Enhancer Context: cyclic linked modes.')
+    seen = seen | {key}
+    node = graph.get(key[0], {})
+    inputs = node.get('inputs') or {}
+    kind = node.get('class_type')
+    if kind in ('PrimitiveString', 'PrimitiveStringMultiline', 'PrimitiveInt') and key[1] == 0:
+        return resolve_mode_value(graph, inputs.get('value'), seen)
+    if kind == 'PowderSwitcher' and isinstance(key[1], int) and 0 <= key[1] < 8:
+        group = resolve_mode_value(graph, inputs.get('active_group', 1), seen)
+        if isinstance(group, int) and 1 <= group <= 16:
+            return resolve_mode_value(graph, inputs.get(f'g{group-1}_c{key[1]}'), seen)
+    raise ValueError('Enhancer Context: unsupported linked modes; use primitives and Powder Switcher.')
+
+
 def consumer_mode(graph, unique_id):
     """Find image-conditioning consumers downstream of this context node.
 
@@ -28,9 +55,7 @@ def consumer_mode(graph, unique_id):
             visited.add(str(node_id))
             pending = True
             if node.get('class_type') == 'PowderImageConditioning':
-                mode = inputs.get('mode', 'Repaint')
-                if not isinstance(mode, str):
-                    raise ValueError('Enhancer Context: use the mode widget on Image Conditioning; linked modes are not supported.')
+                mode = resolve_mode_value(graph, inputs.get('mode', 'Repaint'))
                 if mode not in MODES:
                     raise ValueError(f'Enhancer Context: unsupported image-conditioning mode {mode!r}.')
                 modes.add(mode)
@@ -64,8 +89,8 @@ class PowderEnhancerContext:
             'hidden': {'graph': 'PROMPT', 'unique_id': 'UNIQUE_ID'},
         }
 
-    RETURN_TYPES = ('IMAGE',)
-    RETURN_NAMES = ('enhancer_image',)
+    RETURN_TYPES = ('IMAGE', 'BOOLEAN')
+    RETURN_NAMES = ('enhancer_image', 'is_edit')
     FUNCTION = 'route'
     CATEGORY = 'e2go'
     DESCRIPTION = ('Connect Canvas image here and the output to the prompt enhancer image input. '
@@ -86,10 +111,10 @@ class PowderEnhancerContext:
     def route(self, image=None, graph=None, unique_id=None, **kwargs):
         mode = consumer_mode(graph, unique_id)
         if not mode.startswith('Edit'):
-            return (None,)
+            return (None, False)
         if image is None or getattr(image, '_e2go_empty_canvas', False):
             raise ValueError('Load a source image in Canvas before enhancing an Edit prompt.')
-        return (image,)
+        return (image, True)
 
 
 NODE_CLASS_MAPPINGS = {'PowderEnhancerContext': PowderEnhancerContext}

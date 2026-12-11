@@ -437,7 +437,7 @@ _LEGACY_MODES = {
     "Edit — whole image": "Edit",
     "Edit — masked region": "Edit",
 }
-# Repair is Repaint with the numbers pre-set by the frontend (denoise 0.9,
+# Repair is Repaint with the numbers pre-set by the frontend (denoise 0.6,
 # crop_to_mask auto): a one-click way to redo a broken hand or a torn edge
 # without remembering three widgets. Server-side there is nothing to branch on.
 _MODE_ALIASES = {"Repair": "Repaint"}

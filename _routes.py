@@ -13,6 +13,7 @@ from ._http import is_json_request
 from ._log import warn
 from .powder_conditioner import stamp_consumer_modes
 from .powder_enhancer_context import stamp_enhancer_modes
+from .powder_task_model import stamp_task_models
 from .powder_prompt_wildcard import WildcardLibrary, _CURSOR
 from .powder_styler import _STYLE_CURSOR
 
@@ -57,6 +58,7 @@ def register():
         if isinstance(json_data, dict):
             stamp_consumer_modes(json_data.get("prompt"))
             stamp_enhancer_modes(json_data.get("prompt"))
+            stamp_task_models(json_data.get("prompt"))
         return json_data
 
     if hasattr(instance, "add_on_prompt_handler"):

@@ -2,6 +2,26 @@
 import json
 
 
+def assemble46(text, trigger='', prefix='', suffix='', trigger_position='after', style_position='wrap'):
+    """Preserve native 4.6 generation/edit captions and their instruction lists."""
+    from .powder_conditioner import _assemble_prompt
+    stripped = text.strip()
+    if stripped.startswith('```'):
+        stripped = stripped.split('\n', 1)[-1].rsplit('```', 1)[0].strip()
+    if not stripped.startswith('{'):
+        return _assemble_prompt(text, trigger, prefix, suffix, trigger_position, style_position)
+    try:
+        data = json.loads(stripped)
+    except ValueError as exc:
+        raise ValueError('Ideogram 4.6 caption is invalid JSON. Check the preview or select Original.') from exc
+    owner = data.get('instruction_caption', data)
+    key = 'high_level_instruction' if 'instruction_caption' in data else 'high_level_description'
+    if not isinstance(owner, dict) or not isinstance(owner.get(key, ''), str):
+        raise ValueError('Ideogram 4.6 caption must contain a text description or instruction.')
+    owner[key] = _assemble_prompt(owner.get(key, ''), trigger, prefix, suffix, trigger_position, style_position)
+    return json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+
+
 def caption(text):
     text = text.strip()
     if text.startswith('```'):

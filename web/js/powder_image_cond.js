@@ -19,6 +19,7 @@ app.registerExtension({
             for (const node of app.graph?._nodes || []) {
                 node._e2goRefreshInputChecks?.();
                 node._e2goRefreshLayoutStatus?.();
+                node._e2goRefreshCropPreview?.();
             }
         }, 500);
         api.addEventListener("execution_error", ({ detail }) => {
@@ -105,8 +106,8 @@ app.registerExtension({
         const defaultsFor = (mode) => {
             const values = Object.fromEntries(Object.entries(SPEC)
                 .filter(([name]) => name !== "mode").map(([name, spec]) => [name, spec.def]));
-            values.denoise = mode === "Repaint" ? 0.6 : mode === "Repair" ? 0.9 : 1;
-            if (mode === "Repair") { values.crop_to_mask = "auto"; values.mask_grow = 16; }
+            values.denoise = mode === "Repaint" || mode === "Repair" ? 0.6 : 1;
+            if (mode === "Repair") { values.crop_to_mask = "auto"; values.mask_grow = 16; values.context_percent = 50; }
             return values;
         };
         const captureSettings = () => Object.fromEntries(inputNames
@@ -164,6 +165,18 @@ app.registerExtension({
 
         // Mode snapshots survive workflow saves; loading never applies presets.
         const modeW = findW("mode");
+        if (modeW) {
+            modeW.options ||= {};
+            modeW.options.getOptionLabel = value => ({
+                Repaint: "Repaint — Whole image context", Repair: "Repair — Detail crop",
+            }[value] || value);
+        }
+        const contextW = findW("context_percent");
+        if (contextW) {
+            contextW.options ||= {};
+            contextW.label = "Context around mask (%)";
+            contextW.options.tooltip = "Extra context on each side, as a percentage of the mask bounding box. Larger values include more surroundings.";
+        }
         const denW = findW("denoise");
         // An unwired denoise OUTPUT means the dial does nothing (the
         // sampler's own widget rules) — gray it so it can't mislead.

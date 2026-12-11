@@ -618,12 +618,31 @@ export function maskInvert(state) {
     state.dirty++;
 }
 
-export function maskBlur(state, px) {
-    if (!state.mask || px <= 0) return;
-    const tmp = makeCanvas(state.width, state.height);
+// Extend edge pixels before filtering: outside the artwork is not transparent
+// padding. Internal transparent boundaries still soften normally.
+export function blurClamped(source, px) {
+    const w = source.width, h = source.height;
+    const pad = Math.ceil(px * 4) + 1;
+    const extended = makeCanvas(w + pad * 2, h + pad * 2);
+    const edge = extended.getContext("2d");
+    edge.imageSmoothingEnabled = false;
+    edge.drawImage(source, pad, pad);
+    for (const [sx, sy, sw, sh, dx, dy, dw, dh] of [
+        [0, 0, w, 1, pad, 0, w, pad], [0, h - 1, w, 1, pad, pad + h, w, pad],
+        [0, 0, 1, h, 0, pad, pad, h], [w - 1, 0, 1, h, pad + w, pad, pad, h],
+        [0, 0, 1, 1, 0, 0, pad, pad], [w - 1, 0, 1, 1, pad + w, 0, pad, pad],
+        [0, h - 1, 1, 1, 0, pad + h, pad, pad], [w - 1, h - 1, 1, 1, pad + w, pad + h, pad, pad],
+    ]) edge.drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh);
+    const tmp = makeCanvas(w, h);
     const ctx = tmp.getContext("2d");
     ctx.filter = `blur(${px}px)`;
-    ctx.drawImage(state.mask, 0, 0);
+    ctx.drawImage(extended, -pad, -pad);
+    return tmp;
+}
+
+export function maskBlur(state, px) {
+    if (!state.mask || !Number.isFinite(px) || px <= 0) return;
+    const tmp = blurClamped(state.mask, px);
     const m = state.mask.getContext("2d");
     m.clearRect(0, 0, state.width, state.height);
     m.drawImage(tmp, 0, 0);
@@ -633,10 +652,7 @@ export function maskBlur(state, px) {
 export function paintBlur(state, px) {
     const canvas = targetCanvas(state, "paint");
     if (!canvas || !Number.isFinite(px) || px <= 0) return;
-    const tmp = makeCanvas(canvas.width, canvas.height);
-    const ctx = tmp.getContext("2d");
-    ctx.filter = `blur(${px}px)`;
-    ctx.drawImage(canvas, 0, 0);
+    const tmp = blurClamped(canvas, px);
     const target = canvas.getContext("2d");
     target.clearRect(0, 0, canvas.width, canvas.height);
     target.drawImage(tmp, 0, 0);

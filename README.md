@@ -2,13 +2,15 @@
 
 ![Powder Nodes — Create. Edit. Iterate.](assets/branding/banner.svg)
 
-17 ComfyUI nodes for exploring image ideas, comparing variations and editing the results. Keep prompts, styles and LoRAs separate while you experiment; choose sizes and sampling settings; then repair an image on Canvas or collect variants in a comparison grid.
+21 ComfyUI nodes, plus two legacy enhancer aliases for existing graphs, for exploring image ideas, comparing variations and editing results. Keep prompts, styles and LoRAs separate while you experiment; choose sizes and sampling settings; then repair an image on Canvas or collect variants in a comparison grid.
 
 **Start with one useful node or use a complete workflow.** Many Powder nodes work with standard ComfyUI nodes. The visual editing tools also work together: prepare an edit, generate variants, review them and accept one as your next source.
 
-[Choose a task](#what-can-you-do-with-powder) · [Installation](#installation) · [Use-one-node example](#using-powder-in-ordinary-workflows) · [All 17 nodes](#the-nodes-in-practice) · [Example workflows](#example-workflows)
+[Choose a task](#what-can-you-do-with-powder) · [Installation](#installation) · [Use-one-node example](#using-powder-in-ordinary-workflows) · [The nodes](#the-nodes-in-practice) · [Example workflows](#example-workflows)
 
 ![Powder Canvas: image, layers and mask tools in one editor](assets/images/canvas.png)
+
+[Node screenshots](docs/node-screenshots.md)
 
 ## What can you do with Powder?
 
@@ -32,7 +34,7 @@ These are combinations of tools, not complete wiring diagrams. The [ready-to-ope
 
 ## Installation
 
-**Manager installation:** select version **2.1.0** explicitly when it is available. Registry review may delay availability or block installation. If this version is unavailable, use the Git installation below or wait for review. Avoid automatic downgrades to an older release.
+**Manager installation:** select version **2.1.1** explicitly when it is available. Registry review may delay availability or block installation. If this version is unavailable, use the Git installation below or wait for review. Avoid automatic downgrades to an older release.
 
 Before reinstalling, back up the entire package folder outside `custom_nodes/`: personal styles and wildcard files are stored inside it.
 
@@ -52,9 +54,9 @@ For Registry installations, follow the temporary Manager instructions above. Reg
 
 **2.0 is a major update. Existing node identifiers are preserved, but some API inputs and bundled styles have changed. Matching results from old workflows are not guaranteed.**
 
-Before updating, save your workflows and copy the entire installed package folder somewhere **outside ComfyUI's `custom_nodes/`**. This preserves `styles/`, `wildcards/`, and, for Git installs, `.git` and any stashes. Older bundled style files such as `styles/sdxl_styles_custom.json` are removed in 2.0; preserve your edits before updating. For Registry migration, wait until 2.1.0 is available following review before moving the old installation.
+Before updating, save your workflows and copy the entire installed package folder somewhere **outside ComfyUI's `custom_nodes/`**. This preserves `styles/`, `wildcards/`, and, for Git installs, `.git` and any stashes. Older bundled style files such as `styles/sdxl_styles_custom.json` are removed in 2.0; preserve your edits before updating. For Registry migration, wait until 2.1.1 is available following review before moving the old installation.
 
-**Registry 1.0.0:** its published archive lacks `pyproject.toml`, so Manager may not recognize the existing installation. Update can fail with “Path not found”, while a new install can fail with “Install path already exists”. After making the backup, stop ComfyUI and move the old package folder (normally `custom_nodes/powder-nodes`) outside `custom_nodes/`. Restart ComfyUI and explicitly select Powder Nodes **2.1.0** in Manager's version selector. Restore your wildcard files and import your personal styles as described below, then restart ComfyUI and reload the browser. Do not copy the old package or its entire `styles/` folder over the new installation, and do not leave two copies of Powder Nodes in `custom_nodes/`.
+**Registry 1.0.0:** its published archive lacks `pyproject.toml`, so Manager may not recognize the existing installation. Update can fail with “Path not found”, while a new install can fail with “Install path already exists”. After making the backup, stop ComfyUI and move the old package folder (normally `custom_nodes/powder-nodes`) outside `custom_nodes/`. Restart ComfyUI and explicitly select Powder Nodes **2.1.1** in Manager's version selector. Restore your wildcard files and import your personal styles as described below, then restart ComfyUI and reload the browser. Do not copy the old package or its entire `styles/` folder over the new installation, and do not leave two copies of Powder Nodes in `custom_nodes/`.
 
 **Git installs:** a manual `git pull` can stop on conflicting local edits. Manager's Git updater can instead stash tracked edits without restoring them, and can reset the checkout; an untracked file whose name is now supplied by 2.0 can also be overwritten. Back up before using either update path. If Manager already stashed edits, inspect `git stash list` and `git stash show -p "stash@{0}"` in the package folder to locate them; extract the needed entries into your user style file rather than blindly applying the whole stash to 2.0. Stashes do not guarantee recovery of overwritten untracked files.
 
@@ -75,7 +77,7 @@ Keep the remaining inputs. These values disable the new sweep/loop options; they
 
 ### Supported setup and model files
 
-The bundled templates target **ComfyUI 0.44.0 or newer and frontend 1.57.6 or newer**. This release was checked on 0.44.0 / 1.57.6 with Python 3.12.12 on Windows. The package requires Python 3.10+; a full Python 3.10 or Linux/macOS run has not been performed. Older ComfyUI versions may lack TextGenerate or the model-specific loader types used by these templates.
+The bundled templates require ComfyUI with **TextGenerateV2** and the model-specific loaders. They are checked on **ComfyUI 0.48.1 / frontend 1.61.13**, Python 3.12 on Windows. The package requires Python 3.10+; a full Python 3.10 or Linux/macOS run has not been performed.
 
 All template nodes belong to Powder or ComfyUI core/extras; no other custom-node pack is required. Open them from ComfyUI's Templates browser, or drag a JSON from [example_workflows](example_workflows) onto the graph.
 
@@ -89,24 +91,30 @@ All template nodes belong to Powder or ComfyUI core/extras; no other custom-node
 | MOSS SFT | Qwen3.5 9B, `moss_image` | Flux2 VAE, 128 channels /16 |
 | Krea 2 | Qwen3-VL 4B, `krea2` | Wan2.1 VAE; Auto creates a single-frame 3D latent |
 | Qwen Image 2.1 | Qwen3-VL 8B, `qwen_image` | Qwen 2.1 VAE, 64 channels /16 |
+| Qwen Image 2512 / Edit 2511 | Qwen2.5-VL 7B, `qwen_image` | Qwen Image VAE, 16 channels /8 |
 | Ideogram 4 | Qwen3-VL 8B, `ideogram4` | Flux2 VAE; also load the unconditional model |
+| Ideogram 4.6 | Qwen3-VL 8B, `ideogram4` | Flux2 VAE; one model, CFG 1 |
 
 Select the correct Base, Turbo, Distilled or Edit weights for the recipe. Model files are separate downloads, and filenames vary between distributions. The loader fields and notes in each template identify its intended files; a sampling profile does not select them for you.
 
-**Optional prompt enhancement:** FLUX.3 FULL templates use `qwen3.5_9b_flux3_prompt_upsampler_int8_convrot.safetensors`. Other non-Krea FULL enhancers use a separate `qwen3vl_4b_int8_convrot.safetensors` language model. Original mode bypasses that branch and does not require the enhancer model. Krea templates use their configured Krea text encoder. `E2GO_Krea2_Turbo_FULL.json` includes optional prompt enhancement, per-run additional instructions, and automatic latent format selection. BOOGU Turbo prompt enhancement is included in `E2GO_Boogu_Turbo_FULL.json`.
+**Optional prompt enhancement:** The Qwen 2512 / Edit 2511 FULL template uses **Powder Prompt Enhancer (Auto)** with the same Qwen 2.5-VL CLIPLoader as generation. It reads only the language head from that encoder file (about 1 GiB of temporary BF16 weights), without loading a second transformer. The checkpoint must include an unquantized `lm_head.weight`; the bundled recipe uses `qwen_2.5_vl_7b_fp8_scaled.safetensors`. Seed supports fixed, randomize, increment and decrement; the template defaults to randomize with temperature 0.7. At temperature 0, seed has no effect. The optional image input accepts one edit source; custom system instructions control the rewrite. This adapter is specific to Qwen 2.5-VL; Auto uses the native backend for Qwen Image 2.1.
+
+**Enhancer result cache:** `cache_mode: auto` keeps up to four prompt results per node (at most 256 KiB of text), without retaining models or images. Unchanged actual inputs reuse text even when an upstream switch or wildcard invalidates ComfyUI's graph cache. Changed seed, text, instructions, image or generation settings cause a new result. LoRA/custom-hook encoders bypass this cache. Set `disabled` for extensions that directly mutate large encoder weights or tokenizer internals without updating ComfyUI patch revisions; disabling also clears stored results. The node may briefly execute to check its inputs on a cache hit.
+
+Image description and optional enhancement share the same prompt encoder. Krea 2, Qwen 2512 / Edit 2511 and Ideogram 4.6 reuse their generation text encoder. FLUX.3 uses its existing `qwen3.5_9b_flux3_prompt_upsampler_int8_convrot.safetensors`; the remaining templates use their existing `qwen3vl_4b_int8_convrot.safetensors` helper. Select **My text + Original** to bypass both text-generation stages. **From image** still requires the prompt encoder even when Original is selected.
 
 **Layout AI assistant and scene synchronization** currently require the exact file `qwen3vl_4b_int8_convrot.safetensors` in ComfyUI's text-encoder model paths. Manual region editing and manually written scene text do not require this additional model.
 
 ## Start here
 
-1. Open a JSON from [workflows](example_workflows) in ComfyUI. Start with [SDXL FULL](example_workflows/E2GO_SDXL_FULL.json) for a checkpoint-based workflow, or choose the template for your model family.
+1. Choose your model in the [workflow catalog](example_workflows/README.md) and open its JSON in ComfyUI. Start with [SDXL FULL](example_workflows/E2GO_SDXL_FULL.json) for a checkpoint-based workflow.
 2. Select your installed model files in the loaders. Choose a matching latent format in Resolution and a matching profile in Sampler.
 3. Enter a prompt, choose the size and queue the workflow. Each FULL template includes the supported task modes and optional prompt enhancement.
 4. For editing, select a supported editing mode in the FULL template, load an image into Canvas, and follow its notes. A model must support the selected editing mode.
 
 FULL editing templates also connect Resolution to Image Conditioning's `t2i_latent` input. In Generate mode, set the output size in Resolution; Repaint, Edit and Repair use the source image or crop instead. When using Layout, match its dimensions to the generated image with **Match generation size**, or enter the source/crop dimensions for editing.
 
-The [English Node map](docs/powder_node_guide.json) is a readable workflow covering all 17 nodes. Each card explains what the node does, why to use it, its inputs and outputs, and a connection example. A separate section explains independent nodes and features that need companions. The guide's processing nodes are disabled: it is a reference, not a generation workflow.
+The [English Node map](docs/powder_node_guide.json) is a readable workflow covering all 21 active nodes, including Prompt Enhancer, Task Model and Ideogram 4.6 Snapback. Each card explains what the node does, why to use it, its inputs and outputs, and a connection example. A separate section explains independent nodes and features that need companions. The guide's processing nodes are disabled: it is a reference, not a generation workflow.
 
 ## Using Powder in ordinary workflows
 
@@ -175,7 +183,19 @@ Choose reusable style descriptions without rewriting your subject prompt. Enable
 
 #### Enhancer Context — give the prompt enhancer the right source
 
-Routes the Canvas image to TextGenerate only for Edit, including Edit (native). Generate, Repaint and Repair send text only. Connect Canvas.image to Enhancer Context.image and its output to TextGenerate.image; the enhanced prompt must lead to Image Conditioning so the task mode can be resolved. Mode changes invalidate the context cache. This node routes context; TextGenerate performs the enhancement.
+Routes the Canvas image to Powder Prompt Enhancer only for Edit, including Edit (native). Generate, Repaint and Repair send text only. Connect Canvas.image to Enhancer Context.image and its output to the enhancer's image input; the enhanced prompt must lead to Image Conditioning so the task mode can be resolved. Mode changes invalidate the context cache, including modes selected through primitives and Powder Switcher. This node routes context; the connected enhancer generates text.
+
+#### Prompt Enhancer — one interface for compatible text encoders
+
+![Powder Prompt Enhancer](assets/images/prompt-enhancer.png)
+
+Controls are grouped into Mode & context, Variation, Output, and Magic Prompt. Magic controls appear only in Magic mode; the Qwen 2.5-specific cache override is under Advanced. Auto and Text both select the compatible text backend and never apply the saved Magic LoRA. Temperature remains visible; 0 ignores the seed. Auto task uses source-image presence to select editing context; Generate intentionally ignores images.
+
+A removed Magic LoRA does not block Auto/Text. Empty encoder responses stop with a clear error instead of sending an empty prompt onward. Powder Conditioner marks Ideogram caption formats so Powder Sampler can reject a mismatched image model. Qwen native Edit re-encodes text and cannot retain conditioning-level style mixing: use node strength mode with style_mix 1, or disable the style; the other tasks keep style mixing.
+
+Compatibility is checked against the connected encoder when the node runs. Magic requires Qwen3-VL 8B and checks the dedicated LoRA's header format before patching a clone. A wrong encoder, unsupported LoRA format, or missing image for explicit Magic Edit produces an actionable error and node status. There is no silent Magic-to-Text fallback because that changes the output contract. Header checks establish architecture compatibility, not what an arbitrary renamed adapter was trained to do. The enhancer checks its CLIP input, not an unrelated downstream diffusion model.
+
+Connect the workflow's existing enhancer CLIP, prompt and optional system instructions. Auto routes Qwen 2.5-VL through its language-head adapter and other native text-generating encoders through TextGenerateV2. Select Ideogram 4.6 Magic Prompt only when you want its LoRA caption mode. Seed supports fixed, randomize, increment and decrement; temperature 0 keeps the old greedy Sampling OFF behavior. Source images provide edit context; native V2 accepts optional reference sets as well. Existing separately loaded enhancer encoders in older templates are preserved; this node does not load another encoder. CLIP/T5 without a language-generation head is not made generative by this wrapper. Old model-specific Powder enhancer nodes remain available for compatibility.
 
 #### Conditioner — assemble and encode the final prompt
 
@@ -295,7 +315,7 @@ Use **Edit canvas** for image layers and masks. Repaint redraws the source; Repa
 
 ## Example workflows
 
-The [workflow folder](example_workflows) contains 14 FULL templates, one per model variant. These replace the older Simple, Generate, Edit and Img2Img templates. Choose a supported mode inside each graph. Each includes four prompt-enhancement levels: MINIMAL, SIMPLE, HIGH DETAILS and SUPER DETAILS. Select your installed model files in the loaders. SIMPLE outputs English; HIGH DETAILS and SUPER DETAILS may invent details. Additional instructions apply to the current enhancement. Enhanced mode can rerun the language model for each queued job.
+The [workflow folder](example_workflows) contains 17 FULL templates, including a combined Qwen-Image-2512 / Edit-2511 workflow. These replace the older Simple, Generate, Edit and Img2Img templates. Choose a supported mode inside each graph. Each includes four prompt-enhancement levels: MINIMAL, SIMPLE, HIGH DETAILS and SUPER DETAILS. Select your installed model files in the loaders. SIMPLE outputs English; HIGH DETAILS and SUPER DETAILS may invent details. Additional instructions apply to the current enhancement. Enhanced mode can rerun the language model for each queued job.
 
 **FLUX.2 Klein:** Install both checkpoints before using this switchable template: ComfyUI validates both loaders even though only one branch runs. The FLUX.2 template offers **Standard / KV**: `flux-2-klein-9b-fp8.safetensors` or `flux-2-klein-9b-kv-fp8.safetensors`. Only the selected model runs; the KV branch includes FluxKVCache. Both use Qwen3 8B (`flux2`), Flux2 VAE and the Flux 2 Klein Distilled sampler profile: 4 steps, CFG 1, Euler/simple. For reference-image editing, use the FULL workflow and select **Edit**. Repaint is ordinary img2img; KV caching benefits reference-image editing. This template does not use the separate Base checkpoint.
 
@@ -313,10 +333,14 @@ The [workflow folder](example_workflows) contains 14 FULL templates, one per mod
 | MOSS SFT | [FULL](example_workflows/E2GO_MOSS_SFT_FULL.json) |
 | Krea2 Turbo | [FULL](example_workflows/E2GO_Krea2_Turbo_FULL.json) |
 | Qwen 2.1 | [FULL](example_workflows/E2GO_Qwen21_FULL.json) |
+| Qwen-Image-2512 + Qwen-Image-Edit-2511 | [Switchable FULL](example_workflows/E2GO_Qwen_2512_2511_FULL.json) |
 | Ideogram 4 | [FULL (experimental)](example_workflows/E2GO_Ideogram4_FULL_EXPERIMENTAL.json) |
+| Ideogram 4.6 | [FULL with Magic Prompt](example_workflows/E2GO_Ideogram46_FULL.json), [FULL without enhancer LoRA](example_workflows/E2GO_Ideogram46_NO_LORA_FULL.json) |
 | Flux 3 Klein Distilled | [FULL](example_workflows/E2GO_Flux3_Klein_Distilled_FULL.json) |
 
 **FLUX.3 Klein:** Base uses 50 steps and CFG 3.5; Distilled uses 16 steps and CFG 1. Both use Euler/simple and require their respective model weights.
+
+**Qwen 2512 / Edit 2511:** Choose Generate, Repaint, Edit (native) or Repair with **mode** in **Powder Image Conditioning**. One prompt field, enhancer, Style/LoRA stack, Canvas, sampler and output chain serve every task in the familiar FULL layout. Powder Task Model automatically follows this mode and routes the correct weights and text/native conditioning; only the selected diffusion model executes. Both BF16 checkpoints, `qwen_2.5_vl_7b_fp8_scaled.safetensors` and `qwen_image_vae.safetensors` must be installed. Generation uses Wuli-Qwen-Image-2512-Turbo-LoRA-4steps-V3.0-bf16.safetensors at strength 1, shift 2.5; Edit uses Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors at strength 1, shift 3.1. Both use 4 steps, CFG 1 and Euler/simple. Do not add acceleration LoRAs twice. Use only user LoRAs compatible with the selected model. Edit uses Canvas as image 1 and optional references as images 2/3, denoise 1 and full-frame conditioning. Review restores pixels outside the mask. Keep Edit style strengths at 1. Repaint defaults to denoise 0.6; Repair starts at 0.6 with automatic crop and 50% context per side. The Canvas shows an approximate context boundary before Queue and the actual generated region after execution. Large crops suggest Repaint; saved mode settings are preserved. Denoise and crop stay in Image Conditioning, which remembers settings per mode.
 
 **Ideogram 4:** The experimental FULL template remains seed-sensitive: some runs produce a safety-message placeholder or unwanted icons/text. Standard sampling remains problematic. The four enhancer levels have produced images with experimental sampling, but this is not a guarantee for every seed. Review the generated JSON caption and output.
 
@@ -335,6 +359,39 @@ With `stitch_blend > 0`, fully painted pixels keep the full generated change, an
 - If sampling reports a latent/model mismatch, check the selected model, Resolution latent format and Sampler profile together. Applying a profile changes sampler settings, not the loaded model.
 - A stopped style or wildcard sweep may have reached its end. Choose Loop or reset the selection.
 - Report reproducible problems through [GitHub Issues](https://github.com/E2GO/e2go-comfyui-nodes/issues), including your ComfyUI version, workflow and error text.
+
+### Ideogram 4.6
+
+All FULL templates use **Powder Prompt Enhancer**. Auto selects the Qwen 2.5-VL adapter or native TextGenerateV2 for the connected encoder. Choose **Ideogram 4.6 Magic Prompt** to apply its dedicated LoRA to an enhancer clone. Seed controls sampled wording; temperature 0 is the equivalent of the old Sampling OFF and ignores seed. All FULL templates now enable sampling by default: temperature 0.7, or the tested 0.2 in both Ideogram 4.6 variants. Temperature remains editable; a manually selected 0 is respected. The Qwen 2.5-VL result cache and single-image limit remain; native V2 supports source plus optional references. No new encoder is loaded by the node. Old Powder Qwen Enhancer and Powder Ideogram 4.6 Magic Prompt remain deprecated compatibility nodes, so saved user graphs still open.
+
+The Magic Prompt enhancer now uses a single caption pass with the editable master as a system instruction. The template defaults to LoRA strength 0.05 and temperature 0.2; stronger LoRA can overpower the master and add unwanted attributes. MINIMAL preserves the request across every JSON field. SIMPLE gives a short clarification; HIGH and SUPER may creatively develop the subject itself while preserving explicit facts and the requested composition. Plain-text and JSON masters have separate format instructions; Edit preserves requested changes and invariants. Fixed seed controls sampling, not the meaning of the master prompt: switching detail levels changes the input and may change the result with the same seed.
+
+The [NO LORA FULL variant](example_workflows/E2GO_Ideogram46_NO_LORA_FULL.json) uses Powder Prompt Enhancer (Auto / TextGenerateV2) on the same Qwen3-VL encoder, without Magic Prompt LoRA or another encoder. It keeps the same controls and layout, with natural-language output. Temperature above 0 enables seed-controlled sampling; 0 is greedy. In Edit this text generator sees the source image; additional references still reach the diffusion model but not the text generator. Neither variant guarantees perfect instruction following for every prompt or seed. Inspect the enhanced text before relying on it.
+
+[FULL workflow](example_workflows/E2GO_Ideogram46_FULL.json): Generate, Repaint, Edit and Repair with one shared Qwen3-VL 8B encoder. Native 12-step Euler / CFG 1 schedule, Flux2 VAE, no unconditional model. The Magic Prompt mode applies the dedicated Magic Prompt LoRA only to its encoder clone; the conditioning encoder stays unmodified. Set the enhancer seed to randomize for new wording. Canvas Layout has a separate Ideogram 4.6 target: regions become verbal placement hints in native captions, not hard bounding-box control. Masks and crop stitching constrain actual pixel edits. Edit-only Snapback can be bypassed with Ctrl+B for subtle restyling. Requires ComfyUI with Ideogram 4.6 native nodes. Older Ideogram 4 workflows keep their existing recipe.
+
+
+Powder Ideogram 4.6 Snapback follows Image Conditioning stitch: cropped, trimmed or resized regions bypass Snapback, while Canvas Review restores the masked background. Full-frame edits retain native Snapback. Keep stitch connected to both nodes.
+
+### Image to Prompt
+
+![Image to Prompt and optional Enhancer](assets/images/image-to-prompt.png)
+
+All 17 FULL model workflows now include the same compact **Image → Prompt** and **Optional Enhancer** groups. Select **My text** to use your prompt, or **From image** to describe an uploaded reference. Choose an As in image / Creative details / Creative reinterpretation variant, then use it directly or enhance it. The description uses the workflow's existing enhancer encoder without Magic LoRA; no additional encoder loader is added. This reference is independent of the Canvas image used for editing. Edit workflows still require their Canvas source.
+
+Model files are selected in one compact block. Open its subgraph, or the description/enhancer subgraphs, for advanced controls. Canvas, model/task switches and sampling remain on the main graph. The description branch is inactive while My text is selected, unless you enable its optional All six variants preview.
+
+The [Krea 2 FULL workflow](example_workflows/E2GO_Krea2_Turbo_FULL.json), like the other FULL templates, supports both manual text and image description. Master instructions live inside native subgraphs; open them to adjust advanced settings. The optional All six variants preview is disabled initially (Ctrl+M enables it). Describe image reads the reference without applying image-editing instructions. Invalid or incomplete responses stop with an explanation.
+
+Prompt variants are labeled **As in image**, **Creative details**, and **Creative reinterpretation**, each Compact or Extended. The first pair describes visible content; the other pairs add new details. The selector accepts fenced blocks, six explicitly labeled sections, or numbered interpretations with Compact / Extended paragraphs. Missing or ambiguous variants stop with an explanation.
+
+### Canvas and size controls
+
+**Canvas mode** edits pixels and masks; **Layout mode** describes composition. New canvas opens in a centered dialog. Blur preserves painted content at the canvas edges while softening internal boundaries. Canvas previews refresh their resolution when zoom changes.
+
+Resolution presets include a visual aspect-ratio thumbnail. The footer shows pixel dimensions; **Auto (connected model)** shows an estimate, with the model grid checked on Queue. Repair starts with denoise 0.6, automatic crop and 50% context per side; saved overrides are preserved. The Canvas context outline before Queue is approximate, and linked or ambiguous inputs may prevent that preview.
+
+All FULL templates start with `A red ceramic teapot on a pale wooden table, soft window light, product photograph.` Images are saved under a generation-date folder with date, workflow model and a sequential counter in the filename. The date is resolved when saving, and the counter is per date/model prefix.
 
 ## Contributors
 

@@ -133,7 +133,7 @@ export function mountLayoutEditor(node, state, host) {
     generationMessage.setAttribute("role", "status"); generationState.append(generationMessage, generationHint);
     enabled.title = "Controls generation. Opening this editor alone does not enable layout conditioning.";
     const target = element("select"); target.setAttribute("aria-label", "Layout model");
-    for (const [v, text] of [["ideogram4", "Ideogram 4"], ["moss", "MOSS-Image"], ["flux3", "FLUX.3 Klein"]]) { const o = element("option", text); o.value = v; target.append(o); }
+    for (const [v, text] of [["ideogram4", "Ideogram 4"], ["ideogram46", "Ideogram 4.6"], ["moss", "MOSS-Image"], ["flux3", "FLUX.3 Klein"]]) { const o = element("option", text); o.value = v; target.append(o); }
     const modelLabel = element("label", "Layout format", "e2go-layout-model"); modelLabel.append(target); modelTools.append(modelLabel);
     const compatibilityHint = element("small", "", "e2go-layout-compatibility");
     compatibilityHint.setAttribute("role", "status");
@@ -162,11 +162,11 @@ export function mountLayoutEditor(node, state, host) {
         compatibilityHint.title = message || detail;
         compatibilityHint.textContent = message
             ? (family === "krea2" ? "Krea2 does not support native Layout."
-                : ["ideogram4", "moss_image", "flux3"].includes(family)
+                : ["ideogram4", "ideogram46", "moss_image", "flux3"].includes(family)
                     ? "Layout format does not match the connected model."
                     : "Layout is not compatible with the connected model. See details.")
             : probeError ? "Could not check Layout compatibility. See details."
-                : family ? "Layout format is compatible."
+                : family ? (family === "ideogram46" ? "4.6: regions become position descriptions, not exact pixel constraints." : "Layout format is compatible.")
                     : source && !probeResult ? "Checking connected model..."
                         : "Layout compatibility is unverified. Checked at sampling.";
         compatibilityHint.style.color = message ? "#ffb8ad" : probeError ? "#efd18b" : "#aebbc8";
@@ -332,7 +332,28 @@ export function mountLayoutEditor(node, state, host) {
         });
     }
     function remove() { change(() => { data.regions = data.regions.filter(r => !selected.has(r.id) || r.locked); selected.clear(); }); }
+    function layoutTask() {
+        const pending = [node], seen = new Set(), modes = new Set();
+        while (pending.length) {
+            const current = pending.pop();
+            if (!current || seen.has(current.id)) continue;
+            seen.add(current.id);
+            if ((current.comfyClass || current.type) === "PowderImageConditioning") {
+                const mode = current.widgets?.find(w => w.name === "mode")?.value;
+                if (typeof mode === "string") modes.add(mode);
+                continue;
+            }
+            for (const output of current.outputs || []) for (const id of output.links || []) {
+                const edge = node.graph?.links?.get?.(id) ?? node.graph?.links?.[id];
+                pending.push(node.graph?.getNodeById(edge?.target_id));
+            }
+        }
+        return modes.size === 1 ? [...modes][0] : "Generate";
+    }
     function generationSize() {
+        if (data.target === "ideogram46" && layoutTask() !== "Generate" && state.width && state.height) {
+            return [state.width, state.height];
+        }
         const consumers = (node.outputs?.find(o => o.name === "layout")?.links || []).map(id => node.graph?.links?.[id]).filter(Boolean).map(l => node.graph.getNodeById(l.target_id));
         const resolutions = consumers.map(n => n.inputs?.find(i => i.name === "layout_width")).filter(i => i?.link != null).map(i => node.graph.getNodeById(node.graph.links[i.link].origin_id));
         const candidates = resolutions.length ? resolutions : (node.graph?._nodes || []).filter(n => n.comfyClass === "PowderResolution" || n.type === "PowderResolution");
@@ -534,7 +555,7 @@ export function mountLayoutEditor(node, state, host) {
         } else {
             text.value = JSON.stringify(data, null, 2);
             button(tools, "Editable document", () => { text.value = JSON.stringify(data, null, 2); });
-            button(tools, "Model prompt", () => { try { const prompt = caption(data); text.value = typeof prompt === "string" ? prompt : JSON.stringify(prompt, null, data.target === "moss" ? 0 : 4); } catch (err) { say(err.message, true); } });
+            button(tools, "Model prompt", () => { try { const prompt = caption(data, false, layoutTask()); text.value = typeof prompt === "string" ? prompt : JSON.stringify(prompt, null, data.target === "moss" ? 0 : 4); } catch (err) { say(err.message, true); } });
             button(tools, "Copy", async () => { try { await navigator.clipboard.writeText(text.value); } catch { text.focus(); text.select(); } });
             button(tools, "Download", () => { const a = element("a"); a.href = URL.createObjectURL(new Blob([text.value], { type: "application/json" })); a.download = "powder-layout.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); });
         }

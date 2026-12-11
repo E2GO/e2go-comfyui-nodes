@@ -5,6 +5,7 @@
 import { app } from "../../../scripts/app.js";
 import { widgetTextColor, widgetSecondaryTextColor, widgetFont, noop, markSeparator, setWidgetVisible } from "./e2go_hide_utils.js";
 import { installNameKeyedPersistence } from "./e2go_persistence.js";
+import { installRatioThumbnails } from "./e2go_ratio_thumbnails.js";
 
 const NODE_TYPE = "PowderResolution";
 
@@ -41,12 +42,15 @@ function pyRound(x) {
 }
 
 
-export function computeLive(node) {
+export function computeLive(node, { previewAuto = false } = {}) {
     const v = (name) => node.widgets?.find((w) => w.name === name)?.value;
     // The backend model owns this format; do not invent a /8 preview.
-    if (v("latent_type") === "Auto (connected model)") return null;
+    const auto = v("latent_type") === "Auto (connected model)";
+    if (auto && !previewAuto) return null;
     // latent grid of the chosen latent_type — the label carries it ("/16"), 8 otherwise
-    const ds = parseInt(/\/(\d+)\)/.exec(v("latent_type") || "")?.[1] || "8", 10) || 8;
+    // A display-only Auto estimate uses the requested grid. Do not propagate
+    // it to Canvas/Layout, which require the actual model's latent grid.
+    const ds = auto ? 1 : parseInt(/\/(\d+)\)/.exec(v("latent_type") || "")?.[1] || "8", 10) || 8;
     // backend parity: the snap grid is never finer than the latent grid
     const divis = Math.max(parseInt(v("divisible_by") || "64", 10) || 64, ds);
 
@@ -121,6 +125,7 @@ app.registerExtension({
 
     nodeCreated(node) {
         if (node.comfyClass !== NODE_TYPE) return;
+        installRatioThumbnails(node);
 
         // Name-keyed persistence (e2go_persistence.js): widgets_values is
         // POSITION-based and serialize:false is ignored on save — the
@@ -201,11 +206,12 @@ app.registerExtension({
             badge.computeSize = () => [node.size?.[0] || 320, 44];
 
             badge.draw = function (ctx, _node, width, posY) {
-                const live = computeLive(node);
+                const live = computeLive(node, { previewAuto: true });
                 const auto = node.widgets?.find(w => w.name === "latent_type")?.value === "Auto (connected model)";
                 const lines = live
-                    ? [`${live[0]} \u00d7 ${live[1]} (${live[2]})`]
-                    : auto ? ["Auto latent format", "Resolved from model on Queue"] : ["Invalid size"];
+                    ? [`${auto ? "\u2248 " : ""}${live[0]} \u00d7 ${live[1]} px (${live[2]})`,
+                        ...(auto ? ["Auto: model grid checked on Queue"] : [])]
+                    : ["Invalid size"];
                 ctx.save();
                 ctx.fillStyle = widgetTextColor();
                 ctx.font = widgetFont(12);

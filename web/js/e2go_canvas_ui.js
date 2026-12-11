@@ -10,6 +10,7 @@ import { findDownstream } from "./e2go_graph_wire.js";
 import { computeLive as resolutionLive } from "./powder_resolution.js";
 import { canvasDialog, canvasSizeDialog } from "./e2go_canvas_dialog.js";
 import { mountLayoutEditor } from "./e2go_canvas_layout.js";
+import { cropPreview } from "./e2go_crop_preview.js";
 
 // One guard for all editors; inactive or removed editors claim no shortcuts.
 function blockHistoryShortcut(e) {
@@ -299,9 +300,9 @@ export function mountCanvasEditor(node, state, container) {
     container.appendChild(root);
 
     const commands = el("div", "e2go-cv-command");
-    const editorTab = el("button", "on", "Edit canvas");
+    const editorTab = el("button", "on", "Canvas mode");
     const resultTab = el("button", "", "View results");
-    const layoutTab = el("button", "", "Layout");
+    const layoutTab = el("button", "", "Layout mode");
     editorTab.title = "Edit pixels, paint layers and the mask. Disables Layout generation; saved regions are kept.";
     layoutTab.title = "Arrange regions and describe composition. Regions are not pixel-editing masks.";
     resultTab.title = "Preview generated results. Viewing a result does not replace the Canvas image.";
@@ -1915,9 +1916,8 @@ export function mountCanvasEditor(node, state, container) {
         if (!lw || !lh) return;
         const rect = view.getBoundingClientRect();
         const dpr = window.devicePixelRatio || 1;
-        const zoom = rect.width ? rect.width / lw : 1;
-        const bw = Math.max(1, Math.round(lw * zoom * dpr));
-        const bh = Math.max(1, Math.round(lh * zoom * dpr));
+        const bw = Math.max(1, Math.round((rect.width || lw) * dpr));
+        const bh = Math.max(1, Math.round((rect.height || lh) * dpr));
         if (display.width !== bw || display.height !== bh) {
             // Workflow switches can resize width and height independently.
             // Scaling by width alone shifts the image off-screen when the
@@ -2069,6 +2069,23 @@ export function mountCanvasEditor(node, state, container) {
             }
         }
         drawImageBoundary(ctx, 0, 0, state.width, state.height, ui.view.scale);
+        if (!ui.previewResult) {
+            const preview = cropPreview(node);
+            node._e2goCropPreview = preview;
+            if (preview) {
+                const [x, y, w, h] = preview.rect;
+                ctx.save();
+                ctx.strokeStyle = "#80d4ff";
+                ctx.lineWidth = 2 / ui.view.scale;
+                ctx.setLineDash([8 / ui.view.scale, 5 / ui.view.scale]);
+                ctx.strokeRect(x, y, w, h);
+                ctx.setLineDash([]);
+                ctx.fillStyle = "#80d4ff";
+                ctx.font = `${12 / ui.view.scale}px sans-serif`;
+                ctx.fillText(preview.label, x + 4 / ui.view.scale, y + 16 / ui.view.scale, Math.max(1, w - 8 / ui.view.scale));
+                ctx.restore();
+            }
+        }
         if (ui.previewResult && ui.review?.cropBox) {
             const [x, y, w, h] = ui.review.cropBox;
             ctx.strokeStyle = "#ffe570";
@@ -2203,6 +2220,12 @@ export function mountCanvasEditor(node, state, container) {
     // Coalesce high-frequency redraws (pointermove can fire >120Hz) into one
     // paint per animation frame. Strokes still land in the model immediately.
     let rafPending = false;
+    let cropPreviewKey = "";
+    node._e2goRefreshCropPreview = () => {
+        if (!root.isConnected || document.hidden || ui.previewResult || layoutActive) return;
+        const key = JSON.stringify(cropPreview(node));
+        if (key !== cropPreviewKey) { cropPreviewKey = key; scheduleRedraw(); }
+    };
     function scheduleRedraw() {
         if (rafPending) return;
         rafPending = true;
@@ -2236,7 +2259,7 @@ export function mountCanvasEditor(node, state, container) {
     }
     view.addEventListener("pointerdown", (e) => {
         if (ui.previewResult && ui.review) {
-            if (e.button === 0 && e.target === display) setStatus("Viewing a result. Choose Edit canvas, or Use as background to edit this result.", { warn: false });
+            if (e.button === 0 && e.target === display) setStatus("Viewing a result. Choose Canvas mode, or Use as background to edit this result.", { warn: false });
             return;
         }
         // Gate everything on there being a background: no content means
@@ -2687,19 +2710,25 @@ export function mountCanvasEditor(node, state, container) {
     });
     resizeObserver.observe(view);
 
-    // Graph zoom rescales the DOM widget via CSS transform without firing
-    // the ResizeObserver; poll the on-screen rect from the node's draw hook
-    // and re-render when it changes so the backing store follows the zoom.
+    // CSS transforms do not trigger ResizeObserver. DOM renderers can apply
+    // graph zoom after the last foreground paint, or omit that hook entirely.
+    // Check the actual backing size independently, including DPR and height.
+    function syncDisplayResolution() {
+        if (document.hidden || !view.isConnected || !view.clientWidth || !view.clientHeight) return;
+        const rect = view.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const dpr = window.devicePixelRatio || 1;
+        if (display.width !== Math.max(1, Math.round(rect.width * dpr)) ||
+            display.height !== Math.max(1, Math.round(rect.height * dpr))) scheduleRedraw();
+    }
+    // No repaint when dimensions match; hidden/detached widgets do no work.
+    const resolutionTimer = setInterval(syncDisplayResolution, 100);
     const prevOnDrawFg = node.onDrawForeground;
     node.onDrawForeground = function (...args) {
         if (typeof prevOnDrawFg === "function") {
             try { prevOnDrawFg.apply(this, args); } catch {}
         }
-        const w = view.getBoundingClientRect().width;
-        if (Math.abs(w - (ui.lastRectW || 0)) > 0.5) {
-            ui.lastRectW = w;
-            scheduleRedraw();
-        }
+        syncDisplayResolution();
     };
 
     // Teardown: document/window listeners and the ResizeObserver outlive the
@@ -2714,6 +2743,8 @@ export function mountCanvasEditor(node, state, container) {
         document.removeEventListener("pointerdown", activateKeyboard, true);
         window.removeEventListener("wheel", scrollLayers, true);
         resizeObserver.disconnect();
+        delete node._e2goRefreshCropPreview;
+        clearInterval(resolutionTimer);
         bottomLayout.destroy();
         sidebarResize.destroy();
         layoutEditor.destroy();

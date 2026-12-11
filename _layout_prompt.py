@@ -5,15 +5,15 @@ import re
 
 
 def layout_model_error(target, family):
-    families = {'moss': 'moss_image', 'ideogram4': 'ideogram4', 'flux3': 'flux3'}
-    names = {'moss_image': 'MOSS-Image', 'ideogram4': 'Ideogram 4', 'flux3': 'FLUX.3 Klein'}
+    families = {'moss': 'moss_image', 'ideogram4': 'ideogram4', 'ideogram46': 'ideogram46', 'flux3': 'flux3'}
+    names = {'moss_image': 'MOSS-Image', 'ideogram4': 'Ideogram 4', 'ideogram46': 'Ideogram 4.6', 'flux3': 'FLUX.3 Klein'}
     if family is not None and family == families.get(target):
         return ''
     prefix = 'Canvas Layout target does not match the image model. '
     if family in names:
         return prefix + f'Select {names[family]} in Layout, or load the model selected there.'
     reason = f'The connected {family} model does not support Canvas Layout.' if family else 'Canvas Layout support could not be verified for this model.'
-    return prefix + reason + ' Use Ideogram 4, MOSS-Image or FLUX.3 Klein, or turn off Use layout.'
+    return prefix + reason + ' Use Ideogram 4 / 4.6, MOSS-Image or FLUX.3 Klein, or turn off Use layout.'
 
 
 def send_layout_status(source_id, target, message):
@@ -38,7 +38,7 @@ def visible_text(region):
     return values[0] if len(values) == 1 else ''
 
 
-def compile_layout(config, prompt='', width=None, height=None):
+def compile_layout(config, prompt='', width=None, height=None, mode='Generate'):
     d = json.loads(config) if isinstance(config, str) else config
     if d and not isinstance(d, dict):
         raise ValueError('Canvas Layout document must be an object.')
@@ -50,7 +50,7 @@ def compile_layout(config, prompt='', width=None, height=None):
     if (width and width != w) or (height and height != h):
         raise ValueError(f'Canvas Layout is {w}x{h}, generation is {width}x{height}. Use Match generation size in Layout.')
     target = d.get('target', 'ideogram4')
-    if target not in ('ideogram4', 'moss', 'flux3'):
+    if target not in ('ideogram4', 'ideogram46', 'moss', 'flux3'):
         raise ValueError(f'Canvas Layout: unsupported target {target!r}.')
     if target == 'moss' and (w % 16 or h % 16):
         raise ValueError('MOSS Layout dimensions must be multiples of 16.')
@@ -60,10 +60,11 @@ def compile_layout(config, prompt='', width=None, height=None):
     scene = d.get('scene', '').strip()
     # A structured enhancer's whole JSON must never become the scene's literal text.
     inherited_style = {}
+    parsed = {}
     if prompt.strip().startswith('{'):
         parsed = json.loads(prompt)
         inherited_style = parsed.get('style_description', {})
-        prompt = parsed.get('high_level_description', parsed.get('summary', {}).get('caption', prompt))
+        prompt = parsed.get('high_level_description', parsed.get('instruction_caption', {}).get('high_level_instruction', parsed.get('summary', {}).get('caption', prompt)))
     if layout_only and not scene:
         scene = ' '.join(r.get('caption', '').strip() for r in d.get('regions', [])
                          if isinstance(r, dict) and r.get('enabled') is not False)
@@ -95,6 +96,42 @@ def compile_layout(config, prompt='', width=None, height=None):
         regions.append(r)
     if not regions:
         raise ValueError('Canvas Layout: add a region or turn off Use layout.')
+    if target == 'ideogram46':
+        # Native 4.6 captions express placement in words, never bbox fields.
+        # These are semantic composition hints; pixel masks remain independent.
+        elements = []
+        for r in regions:
+            x, y, rw, rh = r['rect']
+            horizontal = 'left' if x + rw / 2 < 1 / 3 else 'right' if x + rw / 2 > 2 / 3 else 'center'
+            vertical = 'top' if y + rh / 2 < 1 / 3 else 'bottom' if y + rh / 2 > 2 / 3 else 'middle'
+            size = 'large' if rw * rh > .4 else 'small' if rw * rh < .1 else 'medium-sized'
+            desc = f"{r['caption']} Position: {vertical} {horizontal}; {size} region, {'wide' if rw > rh * 1.5 else 'tall' if rh > rw * 1.5 else 'balanced'} footprint."
+            if r.get('palette'):
+                desc += ' Colors: ' + ', '.join(r['palette']) + '.'
+            el = {'type': 'text' if r['label'] == 'text' else 'obj'}
+            if r['label'] == 'text':
+                el['text'] = r['text']
+                desc += ' Exact visible text: ' + json.dumps(r['text'], ensure_ascii=False) + '.'
+            el['desc'] = desc
+            elements.append(el)
+        treatment = ' '.join(v for v in d.get('style', {}).values() if isinstance(v, str) and v)
+        if d.get('palette'):
+            treatment += ' Palette: ' + ', '.join(d['palette']) + '.'
+        scene = ' '.join(v for v in (scene, treatment) if v)
+        if str(mode).startswith('Edit'):
+            instruction = dict(parsed.get('instruction_caption', {}))
+            instruction['high_level_instruction'] = scene
+            instruction['content_change_instructions'] = [*instruction.get('content_change_instructions', []),
+                *({'type': el['type'], 'desc': el['desc']} for el in elements)]
+            for key in ('content_that_stay_the_same', 'style_change_instructions', 'style_that_stay_the_same'):
+                instruction.setdefault(key, [])
+            if d.get('background'):
+                instruction['content_change_instructions'].append({'type': 'obj', 'desc': d['background']})
+            data = {'instruction_caption': instruction}
+        else:
+            data = {'high_level_description': scene, 'compositional_deconstruction': {
+                'background': d.get('background', ''), 'elements': elements}}
+        return json.dumps(data, ensure_ascii=False, separators=(',', ':'))
     if target == 'flux3':
         rows, descriptions = [], []
         used_ids = set()

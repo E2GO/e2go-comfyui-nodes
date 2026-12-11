@@ -67,6 +67,9 @@ MODEL_PROFILES = {
     'Ideogram 4': dict(family='ideogram4', channels=128, downscale=16,
         encoder='Qwen3 VL 8B / ideogram4', vae='Flux2 VAE',
         settings=dict(steps=20, cfg=7.0, sampler_name='euler', scheduler='ideogram4', auto_steps=False, flux2_shift='model', inpaint_boost='off')),
+    'Ideogram 4.6': dict(family='ideogram4', channels=128, downscale=16,
+        encoder='Qwen3 VL 8B / ideogram4', vae='Flux2 VAE',
+        settings=dict(steps=12, cfg=1.0, sampler_name='euler', scheduler='ideogram46', auto_steps=False, flux2_shift='model', inpaint_boost='off')),
     'MOSS SFT': dict(family='moss_image', channels=128, downscale=16,
         encoder='Qwen3.5 9B / moss_image', vae='Flux2 VAE', shift=5.0, multiplier=1.0,
         settings=dict(steps=50, cfg=3.0, sampler_name='euler', scheduler='sgm_uniform', auto_steps=False, flux2_shift='model', inpaint_boost='off')),
@@ -85,6 +88,8 @@ def check_model_profile(model, latent, name):
     profile = MODEL_PROFILES[name]
     if image_model_of(model) != profile['family']:
         raise ValueError(f'{name}: the connected model has a different family. Select Manual or the matching profile.')
+    if profile['family'] == 'ideogram4' and is_ideogram46(model) != (name == 'Ideogram 4.6'):
+        raise ValueError(f'{name}: Ideogram 4 and 4.6 use different sampling recipes. Select the matching profile.')
     if 'adm_in_channels' in profile and model.model.model_config.unet_config.get('adm_in_channels') != profile['adm_in_channels']:
         raise ValueError(f'{name}: connect an SDXL base checkpoint, not SD1 or an SDXL refiner.')
     if 'model_dim' in profile and model.model.model_config.unet_config.get('dim') != profile['model_dim']:
@@ -99,6 +104,17 @@ def check_model_profile(model, latent, name):
         sampling = model.get_model_object('model_sampling')
         if getattr(sampling, 'multiplier', None) != profile['multiplier'] or getattr(sampling, 'shift', None) != profile['shift']:
             raise ValueError(f"{name} requires Shift {profile['shift']:g} and multiplier {profile['multiplier']:g}. Use core defaults or the matching ModelSamplingAuraFlow; ModelSamplingSD3 is incompatible.")
+
+
+def is_ideogram46(model):
+    try:
+        return image_model_of(model) == 'ideogram4' and model.model.model_config.unet_config.get('ref_in_channels') == 512
+    except AttributeError:
+        return False
+
+
+def layout_family_of(model):
+    return 'ideogram46' if is_ideogram46(model) else image_model_of(model)
 
 
 def image_model_of(model):

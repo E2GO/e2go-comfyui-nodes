@@ -1,7 +1,7 @@
 {
   "id": "4a78197f-96eb-5268-9e2b-3edd5e4ce2ac",
   "revision": 0,
-  "last_node_id": 117,
+  "last_node_id": 125,
   "last_link_id": 0,
   "nodes": [
     {
@@ -5355,7 +5355,7 @@
         "Node name for S&R": "MarkdownNote"
       },
       "widgets_values": [
-        "# E2GO / Guide — Node map\n\nAll 17 nodes: purpose, behavior, inputs, outputs, examples and compatibility. Read left to right, top to bottom; zoom in to read a card.\n\n**This is a reference map. Its nodes are unwired and set to Never.** Open a model workflow to generate images. When copying a node from this map, set its mode back to Always and connect its required inputs.\n\n**Below the cards: an independent-nodes / required-companions section and three connection examples.**\n\nPrompt: your text instruction. Conditioning: the encoded description used by the model. Latent: the working image representation. VAE Encode converts pixels to a latent; VAE Decode converts it back. Batch: several variants in one run. Mask: the editable area. Seed: initial randomness."
+        "# E2GO / Guide — Node map\n\nAll 20 active nodes: purpose, behavior, inputs, outputs, examples and compatibility. Read left to right, top to bottom; zoom in to read a card.\n\n**This is a reference map. Its nodes are unwired and set to Never.** Open a model workflow to generate images. When copying a node from this map, set its mode back to Always and connect its required inputs.\n\n**Below the cards: an independent-nodes / required-companions section and three connection examples.**\n\nPrompt: your text instruction. Conditioning: the encoded description used by the model. Latent: the working image representation. VAE Encode converts pixels to a latent; VAE Decode converts it back. Batch: several variants in one run. Mask: the editable area. Seed: initial randomness."
       ],
       "widgets_values_named": {
         "text": "# E2GO / Guide — Node map\n\nAll 17 nodes: purpose, behavior, inputs, outputs, examples and compatibility. Read left to right, top to bottom; zoom in to read a card.\n\n**This is a reference map. Its nodes are unwired and set to Never.** Open a model workflow to generate images. When copying a node from this map, set its mode back to Always and connect its required inputs.\n\n**Below the cards: an independent-nodes / required-companions section and three connection examples.**\n\nPrompt: your text instruction. Conditioning: the encoded description used by the model. Latent: the working image representation. VAE Encode converts pixels to a latent; VAE Decode converts it back. Batch: several variants in one run. Mask: the editable area. Seed: initial randomness."
@@ -5367,8 +5367,8 @@
       "id": 101,
       "type": "MarkdownNote",
       "pos": [
-        1040.0,
-        5120.0
+        20,
+        5070
       ],
       "size": [
         820,
@@ -5397,8 +5397,8 @@
       "id": 110,
       "type": "MarkdownNote",
       "pos": [
-        1040.0,
-        5120.0
+        1973,
+        5070
       ],
       "size": [
         820,
@@ -5427,8 +5427,8 @@
       "id": 111,
       "type": "MarkdownNote",
       "pos": [
-        1040.0,
-        5120.0
+        3926,
+        5070
       ],
       "size": [
         820,
@@ -5457,8 +5457,8 @@
       "id": 112,
       "type": "MarkdownNote",
       "pos": [
-        1040.0,
-        5120.0
+        5879,
+        5070
       ],
       "size": [
         820,
@@ -5487,8 +5487,8 @@
       "id": 113,
       "type": "MarkdownNote",
       "pos": [
-        1040.0,
-        5120.0
+        20,
+        6320
       ],
       "size": [
         820,
@@ -5517,8 +5517,8 @@
       "id": 114,
       "type": "MarkdownNote",
       "pos": [
-        1040.0,
-        5120.0
+        1973,
+        6320
       ],
       "size": [
         820,
@@ -5547,8 +5547,8 @@
       "id": 115,
       "type": "MarkdownNote",
       "pos": [
-        1040.0,
-        5120.0
+        3926,
+        6320
       ],
       "size": [
         820,
@@ -5578,7 +5578,7 @@
       "type": "PowderEnhancerContext",
       "pos": [
         20,
-        6320.0
+        7570
       ],
       "size": [
         520,
@@ -5586,7 +5586,7 @@
       ],
       "flags": {},
       "order": 0,
-      "mode": 4,
+      "mode": 2,
       "inputs": [
         {
           "name": "image",
@@ -5600,6 +5600,12 @@
           "type": "IMAGE",
           "links": null,
           "slot_index": 0
+        },
+        {
+          "name": "is_edit",
+          "type": "BOOLEAN",
+          "links": null,
+          "slot_index": 1
         }
       ],
       "properties": {},
@@ -5610,7 +5616,7 @@
       "type": "MarkdownNote",
       "pos": [
         1040,
-        6320.0
+        7570
       ],
       "size": [
         820,
@@ -5621,8 +5627,318 @@
       "mode": 0,
       "properties": {},
       "widgets_values": [
-        "# Powder Enhancer Context\n\nConnect Canvas image to image, and enhancer_image to TextGenerate image. The downstream Powder Image Conditioning mode controls routing: Edit sees the source; Generate, Repaint and Repair use text only. Use a separate context per task. The mode is included in caching when a prompt is queued."
+        "# Powder Enhancer Context\n\nConnect Canvas image to image, and enhancer_image to Powder Prompt Enhancer image. The downstream Powder Image Conditioning mode controls routing: Edit sees the source; Generate, Repaint and Repair use text only. Use a separate context per task. The mode is included in caching when a prompt is queued. The is_edit output can control edit-only processing."
       ]
+    },
+    {
+      "id": 118,
+      "type": "PowderPromptEnhancer",
+      "pos": [
+        1993,
+        7570
+      ],
+      "size": [
+        520,
+        650
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 2,
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": null
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "name": "system_prompt",
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "references",
+          "type": "POWDER_REFS",
+          "link": null
+        },
+        {
+          "name": "width",
+          "type": "INT",
+          "link": null
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "enhanced_prompt",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "PowderPromptEnhancer",
+        "cnr_id": "powder-nodes"
+      },
+      "widgets_values": [
+        "Auto",
+        2048,
+        0,
+        "fixed",
+        0.7,
+        "Auto",
+        "None",
+        0.05,
+        "auto"
+      ],
+      "widgets_values_named": {
+        "method": "Auto",
+        "max_length": 2048,
+        "seed": 0,
+        "control_after_generate": "fixed",
+        "temperature": 0.7,
+        "task": "Auto",
+        "magic_lora": "None",
+        "magic_strength": 0.05,
+        "cache_mode": "auto"
+      },
+      "e2goInputs": {
+        "method": "Auto",
+        "max_length": 2048,
+        "seed": 0,
+        "control_after_generate": "fixed",
+        "temperature": 0.7,
+        "task": "Auto",
+        "magic_lora": "None",
+        "magic_strength": 0.05,
+        "cache_mode": "auto"
+      }
+    },
+    {
+      "id": 119,
+      "type": "MarkdownNote",
+      "pos": [
+        3013,
+        7570
+      ],
+      "size": [
+        820,
+        1000
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {},
+      "widgets_values": [
+        "# Powder Prompt Enhancer\n\nOne interface for prompt rewriting with the workflow's compatible text encoder. No extra encoder is loaded automatically.\n\nConnect CLIPLoader.CLIP to clip and your text to prompt. enhanced_prompt can feed Powder Conditioner or a standard text encoder. system_prompt supplies optional instructions; image supplies editing context.\n\nAuto / Text use the compatible text backend without Magic LoRA. Magic Prompt needs Qwen3-VL 8B and the dedicated Ideogram 4.6 LoRA, and returns structured JSON.\n\nFixed seed repeats sampled wording for unchanged inputs; randomize, increment and decrement vary it. Temperature 0 is greedy and ignores seed. max_length caps output tokens. Task Generate ignores images; Auto uses source images as Edit context.\n\nConnect Powder Enhancer Context when the downstream Image Conditioning task should decide whether the source is shown. Keep the same prompt field for all tasks.\n\nMagic settings are hidden outside Magic. Advanced contains the Qwen 2.5 cache override. Read the node status and error for incompatible inputs."
+      ],
+      "title": "Powder Prompt Enhancer - Guide"
+    },
+    {
+      "id": 120,
+      "type": "PowderTaskModel",
+      "pos": [
+        3966,
+        7570
+      ],
+      "size": [
+        520,
+        650
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 2,
+      "inputs": [
+        {
+          "name": "generation_model",
+          "type": "MODEL",
+          "link": null
+        },
+        {
+          "name": "edit_model",
+          "type": "MODEL",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "links": null
+        },
+        {
+          "name": "native_edit",
+          "type": "BOOLEAN",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "PowderTaskModel"
+      },
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 121,
+      "type": "MarkdownNote",
+      "pos": [
+        4986,
+        7570
+      ],
+      "size": [
+        820,
+        1000
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {},
+      "widgets_values": [
+        "# Powder Task Model\n\nRoutes generation or native-edit weights according to downstream Powder Image Conditioning. Only the selected model branch is requested.\n\nConnect generation weights to generation_model, native edit weights to edit_model, and model to the shared LoRA / conditioning path. native_edit can drive a lazy switch between ordinary and native edit encoding.\n\nEdit (native) selects edit weights; other supported tasks select generation weights. Keep the task selector on Image Conditioning. Ambiguous downstream tasks require separate routers.\n\nExample: Qwen-Image-2512 + Wuli Turbo and Qwen-Image-Edit-2511 + Lightning share the prompt, encoder, Canvas, sampler and output controls."
+      ],
+      "title": "Powder Task Model - Guide"
+    },
+    {
+      "id": 122,
+      "type": "PowderIdeogram46Snapback",
+      "pos": [
+        5939,
+        7570
+      ],
+      "size": [
+        520,
+        650
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 2,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "reference",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "link": null
+        },
+        {
+          "name": "stitch",
+          "type": "POWDER_STITCH",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "PowderIdeogram46Snapback"
+      },
+      "widgets_values": [
+        15.0,
+        8.0,
+        60.0,
+        true
+      ]
+    },
+    {
+      "id": 123,
+      "type": "MarkdownNote",
+      "pos": [
+        6959,
+        7570
+      ],
+      "size": [
+        820,
+        1000
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {},
+      "widgets_values": [
+        "# Powder Ideogram 4.6 Snapback\n\nRestores unchanged image areas after an Ideogram 4.6 whole-frame edit.\n\nConnect decoded edit to image, original Canvas image to reference, and Image Conditioning.stitch to stitch. Send its image output to Canvas Review, with the same stitch context connected there.\n\nchange_threshold, blur and feather control restoration boundaries; shade_match adjusts the restored appearance. An optional mask limits restoration behavior.\n\nCropped, trimmed or cover-resized results bypass Snapback when stitch is connected, preventing comparison of a rendered crop with the entire source. Canvas Review still restores the crop and masked background.\n\nUse only on the Edit branch, as in the supplied workflow. Bypass for subtle global restyling that Snapback could otherwise undo."
+      ],
+      "title": "Powder Ideogram 4.6 Snapback - Guide"
+    },
+    {
+      "id": 124,
+      "type": "PowderPromptVariant",
+      "pos": [
+        20,
+        9200
+      ],
+      "size": [
+        900,
+        180
+      ],
+      "flags": {},
+      "order": 30,
+      "mode": 2,
+      "inputs": [
+        {
+          "name": "response",
+          "type": "STRING",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "selected_prompt",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "title": "Choose one prompt · 3 interpretations × 2 lengths",
+      "properties": {
+        "Node name for S&R": "PowderPromptVariant"
+      },
+      "widgets_values": [
+        "1 - Compact"
+      ]
+    },
+    {
+      "id": 125,
+      "type": "MarkdownNote",
+      "pos": [
+        1040,
+        9200
+      ],
+      "size": [
+        800,
+        500
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {},
+      "widgets_values": [
+        "# Powder Prompt Variant\nSelect one of six fenced prompts: three interpretations, Compact then Extended. Connect a Prompt Enhancer response to response; send selected_prompt to your normal prompt path. Selection changes reuse the cached response. Incomplete replies produce an actionable error. See the experimental Krea 2 Image to Prompt workflow."
+      ],
+      "title": "Powder Ideogram 4.6 Snapback - Guide"
     }
   ],
   "links": [],
@@ -5824,24 +6140,72 @@
       "id": 20,
       "title": "Independent nodes / required companions / examples",
       "bounding": [
-        0.0,
-        5050.0,
-        1900,
-        1160
+        0,
+        5000,
+        7760,
+        2410
       ],
       "color": "#345765",
       "flags": {}
     },
     {
       "id": 21,
-      "title": "17 В· Powder Enhancer Context",
+      "title": "17 - Powder Enhancer Context",
       "bounding": [
         0,
-        6250.0,
+        7500,
         1900,
         1160
       ],
       "color": "#305548",
+      "flags": {}
+    },
+    {
+      "id": 22,
+      "title": "18 - Powder Prompt Enhancer",
+      "bounding": [
+        1973,
+        7500,
+        1900,
+        1160
+      ],
+      "color": "#305548",
+      "flags": {}
+    },
+    {
+      "id": 23,
+      "title": "19 - Powder Task Model",
+      "bounding": [
+        3946,
+        7500,
+        1900,
+        1160
+      ],
+      "color": "#305548",
+      "flags": {}
+    },
+    {
+      "id": 24,
+      "title": "20 - Powder Ideogram 4.6 Snapback",
+      "bounding": [
+        5919,
+        7500,
+        1900,
+        1160
+      ],
+      "color": "#305548",
+      "flags": {}
+    },
+    {
+      "id": 25,
+      "title": "21 - Powder Prompt Variant",
+      "bounding": [
+        0,
+        9130,
+        1900,
+        650
+      ],
+      "color": "#355f7d",
       "flags": {}
     }
   ],

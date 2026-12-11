@@ -2,7 +2,7 @@
 export function canvasDialog(title) {
     const dialog = document.createElement("dialog");
     dialog.setAttribute("aria-label", title);
-    dialog.style.cssText = "width:420px;max-width:90vw;border:1px solid #657381;border-radius:12px;padding:24px;background:#222930;color:#e3ebf2;font:14px system-ui;box-shadow:0 20px 80px #0009";
+    dialog.style.cssText = "position:fixed;inset:0;margin:auto;box-sizing:border-box;width:420px;max-width:90vw;max-height:90vh;overflow:auto;border:1px solid #657381;border-radius:12px;padding:24px;background:#222930;color:#e3ebf2;font:14px system-ui;box-shadow:0 20px 80px #0009";
     const heading = document.createElement("h3"); heading.textContent = title; heading.style.marginTop = "0"; dialog.append(heading);
     dialog.addEventListener("keydown", e => e.stopPropagation());
     dialog.addEventListener("pointerdown", e => e.stopPropagation());
@@ -16,9 +16,9 @@ export function canvasSizeDialog(suggested, create) {
     const form = document.createElement("form"); dialog.append(form);
     const fields = document.createElement("div"); fields.style.cssText = "display:flex;gap:12px;margin:16px 0"; form.append(fields);
     const numbers = ["Width", "Height"].map((name, i) => {
-        const label = document.createElement("label"); label.textContent = name + " (px)";
+        const label = document.createElement("label"); label.textContent = name + " (px)"; label.style.cssText = "flex:1;min-width:0";
         const input = document.createElement("input"); input.type = "number"; input.min = "64"; input.max = "8192"; input.step = "1"; input.required = true; input.value = suggested[i];
-        input.setAttribute("aria-label", name); input.style.cssText = "display:block;width:145px;padding:10px;margin-top:6px;background:#171e25;border:1px solid #657381;border-radius:6px;color:inherit;font:inherit";
+        input.setAttribute("aria-label", name); input.style.cssText = "display:block;box-sizing:border-box;width:100%;min-width:0;padding:10px;margin-top:6px;background:#171e25;border:1px solid #657381;border-radius:6px;color:inherit;font:inherit";
         label.append(input); fields.append(label); return input;
     });
     const presets = document.createElement("div"); presets.style.cssText = "display:flex;gap:6px;flex-wrap:wrap"; form.append(presets);

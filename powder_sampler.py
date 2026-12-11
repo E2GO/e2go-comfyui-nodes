@@ -3,7 +3,7 @@
 import math
 
 from ._log import info, warn
-from ._families import family_of, image_model_of, MODEL_PROFILES, check_model_profile
+from ._families import family_of, image_model_of, is_ideogram46, layout_family_of, MODEL_PROFILES, check_model_profile
 from .powder_inpaint import compute_steps
 
 
@@ -169,7 +169,7 @@ class PowderSampler:
                 "cfg": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 100.0,
                                   "step": 0.1, "round": 0.01}),
                 "sampler_name": (samplers, {"default": "euler"}),
-                "scheduler": ([*schedulers, "ideogram4"], {"default": "simple"}),
+                "scheduler": ([*schedulers, "ideogram4", "ideogram46"], {"default": "simple"}),
                 "denoise": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05,
                                       "tooltip": "Connect denoise from Powder Image Conditioning to use the value selected for the editing mode."}),
                 "auto_steps": ("BOOLEAN", {"default": True,
@@ -187,9 +187,9 @@ class PowderSampler:
             },
             "optional": {"model_profile": (["Manual", *MODEL_PROFILES], {"default": "Manual",
                 "tooltip": "Profile validates model/latent compatibility. Apply profile copies the recipe into visible widgets. Manual preserves existing settings; loaders are never changed."}),
-                "model_negative": ("MODEL", {"tooltip": "Ideogram 4 unconditional model. Required for Ideogram; leave disconnected for other families. Ideogram uses its native schedule, zero conditioning and late CFG 3 from 70%."}),
+                "model_negative": ("MODEL", {"tooltip": "Required only for Ideogram 4, with its native dual-model schedule and late CFG 3. Ideogram 4.6 uses ONE model, CFG 1 and its own native schedule: leave this disconnected."}),
                 "ideogram_mode": (["Standard", "First sigma +0.005 (experimental)"], {"default": "Standard",
-                    "tooltip": "Ideogram only. Standard keeps the native schedule. The experimental mode adds 0.005 to the first sampled sigma without changing the step count. It can help with gray placeholders, but may change composition or introduce artifacts. It does not change the prompt or model weights; other model families ignore it."})},
+                    "tooltip": "Ideogram 4.6 requires Standard. For Ideogram 4, the experimental mode adds 0.005 to the first sampled sigma without changing the step count. It can help with gray placeholders, but may change composition or introduce artifacts. Other model families ignore it."})},
             "hidden": {"prompt": "PROMPT", "unique_id": "UNIQUE_ID"},
         }
 
@@ -219,13 +219,26 @@ class PowderSampler:
             warn("[PowderSampler] denoise is non-positive or non-finite; passing the latent through without sampling")
             return (latent,)
         ideogram = image_model_of(model) == "ideogram4"
+        ideogram46 = is_ideogram46(model)
+        format_stamped = False
+        for entry in positive:
+            if not isinstance(entry, (list, tuple)) or len(entry) != 2 or not isinstance(entry[1], dict):
+                continue
+            caption_format = entry[1].get('e2go_prompt_format')
+            format_stamped |= 'e2go_prompt_format' in entry[1]
+            if caption_format and caption_format != layout_family_of(model):
+                raise ValueError(f'Powder Conditioner uses {caption_format} prompt format, but the connected model '
+                                 f'is {layout_family_of(model) or "another family"}. Select the matching prompt_format or model.')
+        if format_stamped:
+            positive = [[tensor, {k: v for k, v in meta.items() if k != 'e2go_prompt_format'}]
+                        for tensor, meta in positive]
         layout_conditions = [entry for entry in positive if isinstance(entry, (list, tuple)) and len(entry) == 2 and isinstance(entry[1], dict) and entry[1].get('e2go_layout')]
         for _tensor, metadata in layout_conditions:
             stamp = metadata.get('e2go_layout')
             if stamp:
                 target, width, height = stamp
                 from ._layout_prompt import layout_model_error, send_layout_status
-                compatibility_error = layout_model_error(target, image_model_of(model))
+                compatibility_error = layout_model_error(target, layout_family_of(model))
                 send_layout_status(metadata.get('e2go_layout_source'), target, compatibility_error)
                 if compatibility_error:
                     raise ValueError(compatibility_error)
@@ -237,9 +250,11 @@ class PowderSampler:
                     raise ValueError(f'Canvas Layout is {width}x{height}, but the sampled image is {actual[0]}x{actual[1]}. Match the layout size; cropped inpainting needs a layout of the crop.')
         if layout_conditions:
             positive = [[tensor, {k: v for k, v in metadata.items() if k not in ('e2go_layout', 'e2go_layout_source')}] for tensor, metadata in positive]
-        if ideogram and (model_negative is None or image_model_of(model_negative) != "ideogram4"):
+        if ideogram46 and (model_negative is not None or float(cfg) != 1.0):
+            raise ValueError('Ideogram 4.6 uses one model and CFG 1. Disconnect model_negative and set cfg to 1.')
+        if ideogram and not ideogram46 and (model_negative is None or image_model_of(model_negative) != "ideogram4" or is_ideogram46(model_negative)):
             raise ValueError("Powder Sampler: connect an Ideogram 4 unconditional model to model_negative.")
-        if not ideogram and (model_negative is not None or scheduler == "ideogram4"):
+        if not ideogram and (model_negative is not None or scheduler in ("ideogram4", "ideogram46")):
             raise ValueError("Powder Sampler: model_negative and the ideogram4 schedule require an Ideogram 4 model.")
         native_recipe_hint(model, steps, sampler_name)
         effective = compute_steps(steps, denoise, auto_steps)
@@ -249,6 +264,10 @@ class PowderSampler:
         if salt:
             seed = (int(seed) + salt) & 0xffffffffffffffff
         if ideogram:
+            if ideogram46 and ideogram_mode != 'Standard':
+                raise ValueError('Ideogram 4.6 uses Standard sampling; the experimental first-sigma adjustment is only for Ideogram 4.')
+            if not ideogram46 and scheduler == 'ideogram46':
+                raise ValueError('The ideogram46 schedule requires Ideogram 4.6 weights.')
             if ideogram_mode not in ("Standard", "First sigma +0.005 (experimental)"):
                 raise ValueError("Powder Sampler: choose a supported Ideogram sampling mode.")
             out = self._sample_ideogram(model, model_negative, positive, latent, seed,
@@ -320,9 +339,14 @@ class PowderSampler:
         from .powder_boost import PowderInpaintSampler, resolve_profile
 
         # Match the native workflow; ComfyUI owns dual-model loading and cleanup.
-        model = CFGOverride.execute(model, 3.0, 0.7, 1.0)[0]
-        negative = nodes.ConditioningZeroOut().zero_out(positive)[0]
-        guider = DualModelGuider.execute(model, positive, cfg, model_negative, negative)[0]
+        version46 = is_ideogram46(model)
+        if version46:
+            from comfy_extras.nodes_custom_sampler import BasicGuider
+            guider = BasicGuider.execute(model, positive)[0]
+        else:
+            model = CFGOverride.execute(model, 3.0, 0.7, 1.0)[0]
+            negative = nodes.ConditioningZeroOut().zero_out(positive)[0]
+            guider = DualModelGuider.execute(model, positive, cfg, model_negative, negative)[0]
         prepared = latent.copy()
         prepared["samples"] = comfy.sample.fix_empty_latent_channels(
             model, latent["samples"], latent.get("downscale_ratio_spacial"),
@@ -331,7 +355,12 @@ class PowderSampler:
         prepared.pop("downscale_ratio_temporal", None)
         height, width = prepared["samples"].shape[-2:]
         total = max(steps, int(steps / min(float(denoise), 1.0)))
-        sigmas = ideogram4_sigmas(total, width * 16, height * 16, 0.0, 1.75)[-(steps + 1):]
+        if version46:
+            sigmas = ideogram4_sigmas(total, width * 16, height * 16, 1.25, 2.25, 0.25)[-(steps + 1):]
+        else:
+            import inspect
+            kwargs = {'alpha': 0.5} if 'alpha' in inspect.signature(ideogram4_sigmas).parameters else {}
+            sigmas = ideogram4_sigmas(total, width * 16, height * 16, 0.0, 1.75, **kwargs)[-(steps + 1):]
         if ideogram_mode == "First sigma +0.005 (experimental)":
             sigmas = sigmas.clone()
             sigmas[0] += 0.005
@@ -340,7 +369,7 @@ class PowderSampler:
             sampler = PowderInpaintSampler(sampler, resolve_profile(inpaint_boost))
         noise = SimpleNamespace(seed=seed, generate_noise=lambda lat: apply_similarity(
             comfy.sample.prepare_noise(lat["samples"], seed, lat.get("batch_index")), similarity))
-        info(f"[PowderSampler] Ideogram 4: {steps} steps, cfg={cfg:g} -> 3 at 70%, seed={seed}")
+        info(f"[PowderSampler] Ideogram {'4.6' if version46 else '4'}: {steps} steps, cfg={cfg:g}, seed={seed}")
         return SamplerCustomAdvanced.execute(noise, guider, sampler, sigmas, prepared)[0]
 
     def _sample_plain(self, model, positive, negative, latent, seed, steps, cfg,

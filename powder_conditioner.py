@@ -399,6 +399,23 @@ def _bundle_consumer_mode(graph, unique_id):
     return found
 
 
+def _native_text_consumer_mode(graph, unique_id):
+    """Only a known native encoder consuming our final prompt loses style mixing."""
+    if not isinstance(graph, dict) or unique_id is None:
+        return None
+    for node in graph.values():
+        if not isinstance(node, dict) or node.get('class_type') != 'TextEncodeQwenImageEditPlus':
+            continue
+        if link_source(graph, (node.get('inputs') or {}).get('prompt')) != [str(unique_id), 2]:
+            continue
+        from .powder_enhancer_context import consumer_mode
+        try:
+            return consumer_mode(graph, unique_id)
+        except ValueError:
+            return None
+    return None
+
+
 def stamp_consumer_modes(graph):
     """Write the consumer's mode into each conditioner's prompt inputs.
 
@@ -413,7 +430,7 @@ def stamp_consumer_modes(graph):
     for node_id, node in graph.items():
         if isinstance(node, dict) and node.get("class_type") == "PowderConditioner":
             if isinstance(node.get("inputs"), dict):
-                node["inputs"]["consumer_mode"] = _bundle_consumer_mode(graph, node_id) or ""
+                node["inputs"]["consumer_mode"] = _bundle_consumer_mode(graph, node_id) or _native_text_consumer_mode(graph, node_id) or ""
 
 
 def _latents_replace_vision(graph, unique_id, mode=None):
@@ -765,7 +782,7 @@ class PowderConditioner:
                 # in the UI: the mode of the Image Conditioning that consumes the
                 # same bundle. It lives here so ComfyUI's cache sees it change.
                 "consumer_mode": ("STRING", {"default": ""}),
-                "prompt_format": (["text", "ideogram4"], {"default": "text"}),
+                "prompt_format": (["text", "ideogram4", "ideogram46"], {"default": "text"}),
                 "layout": ("STRING", {"default": "", "forceInput": True}),
                 "layout_width": ("INT", {"default": 0, "forceInput": True}),
                 "layout_height": ("INT", {"default": 0, "forceInput": True}),
@@ -802,10 +819,13 @@ class PowderConditioner:
         # Explicit extra references remain intentional in every mode.
         # The stamped input when the prompt came through the server's /prompt;
         # the graph itself for direct calls.
-        mode = consumer_mode or _bundle_consumer_mode(graph, unique_id)
+        mode = consumer_mode or _bundle_consumer_mode(graph, unique_id) or _native_text_consumer_mode(graph, unique_id)
         if mode in ("Generate", "Repaint", "Repair", "Inpaint", "Img2Img") and isinstance(references, dict):
             references = dict(references, edited=None)
-        vl_images = _prepare_vl_images(references, profile.vl_max_pixels)
+        format_name = prompt_format[0] if isinstance(prompt_format, list) and prompt_format else prompt_format
+        # 4.6 uses reference latents in the DiT and images in Magic Prompt.
+        # Its final caption is encoded as text, as in the native workflows.
+        vl_images = [] if format_name == 'ideogram46' else _prepare_vl_images(references, profile.vl_max_pixels)
         keep_vision = None
         if vl_images and profile.refs_in_slots:
             keep_vision = not _latents_replace_vision(graph, unique_id, mode)
@@ -907,6 +927,10 @@ class PowderConditioner:
              and bool(style_prefix.strip() or style_suffix.strip()))
             or (mix_mode == "per_style" and len(mix_parts) > 0)
         )
+        if need_mix and mode == 'Edit (native)' and _native_text_consumer_mode(graph, unique_id) == 'Edit (native)':
+            raise ValueError('Native Qwen Edit re-encodes the final prompt and cannot retain conditioning-level style mixing. '
+                             'In Powder Styler select node strength mode and set style_mix to 1, or disable the style. '
+                             'Generate, Repaint and Repair still support style mixing.')
 
         # Parse lora_info: trigger_position + triggers array (validated below
         # once we know the prompt list length).
@@ -942,8 +966,11 @@ class PowderConditioner:
         n = len(prompt)
         format_name = prompt_format[0] if isinstance(prompt_format, list) and prompt_format else prompt_format
         assemble = _assemble_prompt
+        effective_format = format_name
         if format_name == 'ideogram4':
             from ._ideogram_prompt import assemble
+        elif format_name == 'ideogram46':
+            from ._ideogram_prompt import assemble46 as assemble
         final_prompts = []
         final_negatives = []
         # Unstyled ("base") and per-style-variant texts, only built when a
@@ -957,13 +984,16 @@ class PowderConditioner:
                 from ._layout_prompt import compile_layout, assemble_moss, assemble_flux3
                 compiled = compile_layout(layout[0], p,
                                           layout_width[0] if layout_width else None,
-                                          layout_height[0] if layout_height else None)
+                                          layout_height[0] if layout_height else None, mode=mode)
                 if compiled is not None:
                     p = compiled
+                    effective_format = json.loads(layout[0]).get('target')
                     if json.loads(layout[0]).get('target') == 'moss':
                         assemble = assemble_moss
                     elif json.loads(layout[0]).get('target') == 'flux3':
                         assemble = assemble_flux3
+                    elif json.loads(layout[0]).get('target') == 'ideogram46':
+                        from ._ideogram_prompt import assemble46 as assemble
                     else:
                         from ._ideogram_prompt import assemble
             trig = ""
@@ -1127,6 +1157,11 @@ class PowderConditioner:
                 if origin is not None:
                     layout_meta['e2go_layout_source'] = origin
                 positive_results = [[[tensor, {**meta, **layout_meta}] for tensor, meta in cond] for cond in positive_results]
+        if effective_format in ('ideogram4', 'ideogram46'):
+            # Copy metadata after cache/mixing: a recipe must not leak through
+            # cached tensors to another encoder mode or another consumer.
+            positive_results = [[[tensor, {**meta, 'e2go_prompt_format': effective_format}]
+                                 for tensor, meta in cond] for cond in positive_results]
         return (positive_results, negative_results, final_prompts, final_negatives)
 
 

@@ -32,7 +32,7 @@ export function visibleText(r) {
 }
 export function validateLayout(d, { allowMissingText = false } = {}) {
     const errors = [];
-    if (!["ideogram4", "moss", "flux3"].includes(d.target)) errors.push("Choose Ideogram 4, MOSS-Image or FLUX.3.");
+    if (!["ideogram4", "ideogram46", "moss", "flux3"].includes(d.target)) errors.push("Choose Ideogram 4 / 4.6, MOSS-Image or FLUX.3.");
     if (d.enabled && !d.regions.some(r => r.enabled !== false)) errors.push("Add a region or turn off Use layout.");
     if (![d.width, d.height].every(n => Number.isInteger(n) && n >= 16 && n <= 16384)) errors.push("Canvas dimensions must be integers between 16 and 16384.");
     if (d.target === "moss" && (d.width % 16 || d.height % 16)) errors.push("MOSS dimensions must be multiples of 16.");
@@ -52,11 +52,36 @@ export function pixelBox(r, width, height) {
     const [x, y, w, h] = r.rect;
     return [Math.floor(r9(x * width)), Math.floor(r9(y * height)), Math.ceil(r9((x + w) * width)), Math.ceil(r9((y + h) * height))];
 }
-export function caption(d, draft = false) {
+export function caption(d, draft = false, mode = "Generate") {
     const errors = validateLayout(d);
     if (errors.length) throw new Error(errors.join("\n"));
     const regions = d.regions.filter(r => r.enabled !== false);
     const scene = d.scene || (d.promptSource === "layout_only" ? regions.map(r => r.caption.trim()).join(" ") : "");
+    if (d.target === "ideogram46") {
+        const elements = regions.map(r => {
+            const [x, y, w, h] = r.rect;
+            const horizontal = x + w / 2 < 1 / 3 ? "left" : x + w / 2 > 2 / 3 ? "right" : "center";
+            const vertical = y + h / 2 < 1 / 3 ? "top" : y + h / 2 > 2 / 3 ? "bottom" : "middle";
+            const size = w * h > .4 ? "large" : w * h < .1 ? "small" : "medium-sized";
+            const shape = w > h * 1.5 ? "wide" : h > w * 1.5 ? "tall" : "balanced";
+            const item = { type: r.label === "text" ? "text" : "obj" };
+            if (r.label === "text") item.text = visibleText(r);
+            item.desc = `${r.caption} Position: ${vertical} ${horizontal}; ${size} region, ${shape} footprint.`;
+            if (strings(r.palette).length) item.desc += ` Colors: ${strings(r.palette).join(", ")}.`;
+            if (r.label === "text") item.desc += ` Exact visible text: ${JSON.stringify(item.text)}.`;
+            return item;
+        });
+        const treatment = [Object.values(d.style || {}).filter(v => typeof v === "string" && v).join(" "),
+            strings(d.palette).length ? `Palette: ${strings(d.palette).join(", ")}.` : ""].filter(Boolean).join(" ");
+        const description = [scene, treatment].filter(Boolean).join(" ");
+        if (mode.startsWith("Edit")) {
+            const changes = elements.map(e => ({ type: e.type, desc: e.desc }));
+            if (d.background) changes.push({ type: "obj", desc: d.background });
+            return { instruction_caption: { high_level_instruction: description, content_change_instructions: changes,
+                content_that_stay_the_same: [], style_change_instructions: [], style_that_stay_the_same: [] } };
+        }
+        return { high_level_description: description, compositional_deconstruction: { background: d.background || "", elements } };
+    }
     if (d.target === "flux3") {
         const usedIds = new Set();
         const reservedIds = new Set(regions.map(r => r.id).filter(id => typeof id === "string" && /^[A-Za-z][A-Za-z0-9_]*$/.test(id)));
