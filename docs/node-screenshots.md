@@ -34,6 +34,10 @@ Current interfaces for all 21 active Powder nodes. Images show representative se
 
 ![Prompt Enhancer](../assets/images/prompt-enhancer.png)
 
+In bundled workflows, seed and detail are available in the main Enhancer group:
+
+![Enhancer workflow controls](../assets/images/enhancer-controls.png)
+
 <a id="prompt-variant"></a>
 
 ## Prompt Variant

@@ -206,6 +206,27 @@ class PowderPromptVariant:
             # Fences are presentation, not a reliable language-model contract.
             # Explicit section labels also give an unambiguous selection key.
             text = str(response).replace('\r\n', '\n')
+            # Some encoders wrap just the extended paragraphs in pseudo-JSON.
+            # Require all three repeated headings and matching pair numbers.
+            if '[{"Interpretation ' in text:
+                pairs = []
+                for i, part in enumerate(text.strip().split('"}, Interpretation '), 1):
+                    if i > 3:
+                        break
+                    heading, _, body = part.removeprefix('Interpretation ').partition('\nCompact: ')
+                    short, _, long = body.partition('[{"Interpretation ' + heading + r'\nExtended: ')
+                    if not heading.startswith(f'{i} ') or not short.strip() or not long.strip():
+                        break
+                    if i == 3:
+                        if not long.endswith('"}]'):
+                            break
+                        long = long[:-3]
+                    if not long.strip() or '[{"Interpretation ' in long:
+                        break
+                    pairs.extend([short.strip(), long.strip()])
+                else:
+                    if len(pairs) == 6:
+                        return (pairs[self.VARIANTS.index(variant)],)
             # Some vision encoders group inline Compact/Extended paragraphs
             # under one numbered interpretation heading. Normalize those labels
             # without inferring missing variants or silently choosing a fallback.

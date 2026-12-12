@@ -220,7 +220,7 @@ class PowderCanvas:
             return []
 
 
-def _save_batch_previews(images: "torch.Tensor") -> list:
+def _save_batch_previews(images: "torch.Tensor", prefix="e2go_canvas_review") -> list:
     """Save every batch frame to temp; ui-payload entries for the frontend."""
     import folder_paths  # lazy: not available outside ComfyUI
     out = []
@@ -229,7 +229,7 @@ def _save_batch_previews(images: "torch.Tensor") -> list:
       try:
         arr = (images[i].clamp(0, 1).cpu().numpy() * 255.0).astype(np.uint8)
         full_folder, filename, counter, subfolder, _ = folder_paths.get_save_image_path(
-            "e2go_canvas_review", out_dir, arr.shape[1], arr.shape[0]
+            prefix, out_dir, arr.shape[1], arr.shape[0]
         )
         fname = f"{filename}_{counter:05}_.png"
         Image.fromarray(arr).save(os.path.join(full_folder, fname))
@@ -259,7 +259,7 @@ def _feather_mask(mask: "torch.Tensor", radius: int) -> "torch.Tensor":
     return m.squeeze(1)
 
 
-def _stitch_frames(images: "torch.Tensor", ctx) -> "torch.Tensor":
+def _stitch_frames(images: "torch.Tensor", ctx, layers=None) -> "torch.Tensor":
     """Blend generated crop frames back into the full-size source.
 
     ctx is PowderImageConditioning's POWDER_STITCH dict; anything inactive,
@@ -340,6 +340,13 @@ def _stitch_frames(images: "torch.Tensor", ctx) -> "torch.Tensor":
         out = source[torch.arange(n, device=source.device) % source.shape[0]].clone()
         out[:, y:y + h, x:x + w, :] = (
             out[:, y:y + h, x:x + w, :] * (1.0 - m) + region * m)
+        if layers is not None and c == 3:
+            # Export unblended RGB and the exact stitch coverage. Reapplying
+            # the mask to the flattened preview would soften its edge twice.
+            layer = images.new_zeros((n, source.shape[1], source.shape[2], 4))
+            layer[:, y:y + h, x:x + w, :3] = region[..., :3]
+            layer[:, y:y + h, x:x + w, 3:] = m
+            layers.append(layer)
         return out
     except (RuntimeError, IndexError, TypeError) as e:
         warn(f"[PowderCanvasReview] stitch blend failed ({e}) — frames passed through")
@@ -371,11 +378,16 @@ class PowderCanvasReview:
     OUTPUT_NODE = True
 
     def review(self, images, stitch=None):
-        images = _stitch_frames(images, stitch)
+        layers = []
+        images = _stitch_frames(images, stitch, layers)
         entries = _save_batch_previews(images)
         info(f"[PowderCanvasReview] {len(entries)} result frame(s) -> canvas compare"
              + (" [stitched]" if isinstance(stitch, dict) and stitch.get("active") else ""))
         ui = {"e2go_canvas_review": entries}
+        if layers and len(entries) == images.shape[0]:
+            layer_entries = _save_batch_previews(layers[0], "e2go_canvas_layer")
+            if len(layer_entries) == len(entries):
+                ui["e2go_canvas_layers"] = layer_entries
         if isinstance(stitch, dict) and stitch.get("active") and stitch.get("bbox"):
             ui["e2go_crop_box"] = [list(stitch["bbox"])]
         return {"ui": ui, "result": (images,)}

@@ -76,6 +76,8 @@ const CSS = `
 .e2go-cv-lrow input.lname { background:#1b1c1e; color:#fff; border:1px solid #5a7a9a; border-radius:2px; font:11px Arial; padding:0 2px; min-width:0; }
 .e2go-cv-lrow .del { width:18px; height:16px; padding:0; font:10px Arial; line-height:1; background:none; border:none; color:#888; visibility:hidden; cursor:pointer; }
 .e2go-cv-lrow:hover .del { visibility:visible; }
+.e2go-cv-lrow[data-layer-index] { display:grid; grid-template-columns:16px 30px minmax(0,1fr); gap:3px 6px; }
+.e2go-cv-layer-actions { grid-column:2 / -1; display:flex; justify-content:flex-end; gap:6px; }
 .e2go-cv-lrow .del:hover { color:#e08080; }
 .e2go-cv-lrow .del.arm { visibility:visible; width:auto; padding:0 4px; color:#fff; background:#8a3038; border:1px solid #b05058; border-radius:2px; }
 .e2go-cv-grouplabel { color:#777; font:10px Arial; letter-spacing:1px; text-transform:uppercase; padding:0 2px 0 6px; }
@@ -207,7 +209,7 @@ const UX_CSS = `
 .e2go-cv-side-resizer { flex:0 0 7px; position:relative; cursor:col-resize; touch-action:none; }
 .e2go-cv-side-resizer::after { content:""; position:absolute; top:0; bottom:0; left:3px; width:1px; background:#444; }
 .e2go-cv-side-resizer:hover::after, .e2go-cv-side-resizer:focus-visible::after, .e2go-cv-side-resizer.dragging::after { left:2px; width:3px; background:#86b5df; }
-.e2go-cv-root .e2go-cv-side .hdr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+.e2go-cv-root .e2go-cv-side .hdr { display:grid; grid-template-columns:1.25fr 1fr; gap:5px; }
 .e2go-cv-root .e2go-cv-side .hdr > span { grid-column:1 / -1; }
 .e2go-cv-root .e2go-cv-side .hdr button { width:100%; height:28px; padding:3px 4px; white-space:nowrap; }
 .e2go-cv-root .e2go-cv-nav { display:flex; flex-wrap:nowrap; gap:4px; padding:4px 36px 4px 4px; border:1px solid #444; border-radius:5px; background:#232527e8; max-width:100%; box-sizing:border-box; overflow-x:auto; }
@@ -442,7 +444,7 @@ export function mountCanvasEditor(node, state, container) {
     root.appendChild(footer);
     node._e2goCanvasSetSaveState = value => {
         node._e2goCanvasSaveState = value;
-        saveInfo.textContent = model.hasContent(state) ? `${value} · ${state.rememberMask ? "mask persistence on" : "mask is temporary"}` : "";
+        saveInfo.textContent = model.hasContent(state) ? `${value} · ${maskSaveLabel()}` : "";
     };
 
     // C4D-style nav handles: press-and-drag on a handle drives the view.
@@ -1256,6 +1258,9 @@ export function mountCanvasEditor(node, state, container) {
     const colorSummary = el("summary", "", "Mask overlay color");
     colorDetails.append(colorSummary, colorHdr, gPicker);
     const maskList = el("div");
+    function maskSaveLabel() {
+        return state.rememberMask ? "mask in workflow" : node._e2goDraftUnavailable ? "mask not saved" : "mask local to browser";
+    }
     const rememberMaskLabel = el("label", "e2go-cv-mask-note");
     const rememberMask = document.createElement("input");
     rememberMask.type = "checkbox";
@@ -1282,7 +1287,7 @@ export function mountCanvasEditor(node, state, container) {
     bottomPanel.append(maskGroups);
     root.insertBefore(bottomPanel, footer);
     bottomPanel.addEventListener("pointerdown", e => e.stopPropagation());
-    bAddLayer.textContent = "Add layer";
+    bAddLayer.textContent = "Add paint layer";
     bLoadLayer.textContent = "Load layer";
     for (const [button, icon] of [[bAddLayer, "plus"], [bLoadLayer, "image"],
         [bRefresh, "sync"], [colorSummary, "brush"]]) canvasIcon(button, icon);
@@ -1462,7 +1467,49 @@ export function mountCanvasEditor(node, state, container) {
                 rebuildLayersPanel();
                 redraw();
             });
-            row.append(eye, makeThumb(layer.canvas), name, clear, del);
+            const move = (to) => {
+                if (ui.previewResult || ui.historyBusy) return;
+                commitXform();
+                cancelExpand();
+                if (model.moveLayer(state, i, to)) {
+                    if (ui.instrument === "move") startXform();
+                    rebuildLayersPanel();
+                    redraw();
+                }
+            };
+            const up = el("button", "del", "↑"), down = el("button", "del", "↓");
+            for (const [button, to, label] of [[up, i + 1, "Move layer up"], [down, i - 1, "Move layer down"]]) {
+                button.title = label;
+                button.setAttribute("aria-label", label);
+                button.disabled = to < 1 || to >= state.layers.length;
+                button.addEventListener("pointerdown", e => e.stopPropagation());
+                button.addEventListener("click", e => { e.stopPropagation(); move(to); });
+            }
+            row.draggable = true;
+            row.addEventListener("dragstart", e => {
+                if (ui.previewResult || ui.historyBusy || e.target.closest("input, button")) { e.preventDefault(); return; }
+                e.dataTransfer.setData("application/x-powder-layer", String(i));
+                ui.dragLayer = i;
+                e.dataTransfer.effectAllowed = "move";
+            });
+            row.addEventListener("dragend", () => { ui.dragLayer = null; });
+            row.addEventListener("dragover", e => {
+                if (Array.from(e.dataTransfer.types).includes("application/x-powder-layer")) { e.preventDefault(); e.stopPropagation(); }
+            });
+            row.addEventListener("drop", e => {
+                const value = e.dataTransfer.getData("application/x-powder-layer");
+                if (!value || ui.dragLayer !== Number(value)) return;
+                e.preventDefault(); e.stopPropagation();
+                if (ui.previewResult || ui.historyBusy) return;
+                commitXform(); cancelExpand();
+                if (model.moveLayer(state, Number(value), i)) {
+                    if (ui.instrument === "move") startXform();
+                    rebuildLayersPanel(); redraw();
+                }
+            });
+            const actions = el("span", "e2go-cv-layer-actions");
+            actions.append(up, down, clear, del);
+            row.append(eye, makeThumb(layer.canvas), name, actions);
             row.addEventListener("click", () => {
                 commitXform();
 
@@ -1529,12 +1576,19 @@ export function mountCanvasEditor(node, state, container) {
         if (Number.isFinite(index)) ui.review.idx = Math.max(0, Math.min(ui.review.imgs.length - 1, Math.trunc(index) - 1));
         updateCmpCnt(); redraw();
     };
-    const bPreview = el("button", "peek", "👁");
-    bPreview.title = "Preview: show this result full-frame over the canvas (display only)";
+    const bPreview = el("button", "peek");
+    bPreview.setAttribute("aria-label", "Result preview");
+    function syncPreviewButton(visible) {
+        bPreview.classList.toggle("on", visible);
+        bPreview.setAttribute("aria-pressed", String(visible));
+        bPreview.title = visible ? "Hide result and show canvas" : "Show generated result";
+        canvasIcon(bPreview, visible ? "eye" : "eyeOff");
+    }
+    syncPreviewButton(false);
     const cmpAdopt = el("button", "adopt", "Use as background");
     cmpAdopt.title = "Set as background: adopt this result (mask is cleared) and keep editing";
     const cmpLayer = el("button", "layer", "Add as layer");
-    cmpLayer.title = "Add as layer: lay this result on top as a new paint layer — erase the parts you don't want";
+    cmpLayer.title = "Accept the result as a layer, clear the used mask and prepare a working layer above it";
     const cmpClose = el("button", "close", "✕");
     cmpClose.title = "Dismiss results";
     const cmpCtl = el("span", "e2go-cv-cmpctl");
@@ -1556,7 +1610,7 @@ export function mountCanvasEditor(node, state, container) {
         thumbsButton.setAttribute("aria-pressed", String(visible));
         thumbsButton.title = visible ? "Hide thumbnails" : "Show thumbnails";
     };
-    for (const [button, icon] of [[bPreview,"eye"], [cmpPrev,"left"], [cmpNext,"right"], [cmpClose,"close"]]) {
+    for (const [button, icon] of [[cmpPrev,"left"], [cmpNext,"right"], [cmpClose,"close"]]) {
         button.textContent = ""; button.setAttribute("aria-label", button.title); canvasIcon(button, icon);
     }
     for (const [button, icon] of [[cmpAdopt,"image"], [cmpLayer,"layers"], [thumbsButton,"thumbnails"]]) canvasIcon(button, icon);
@@ -1633,13 +1687,13 @@ export function mountCanvasEditor(node, state, container) {
     function setPreview(on) {
         if (on) { commitXform(); cancelExpand(); ui.stroke = null; }
         ui.previewResult = !!on && !!ui.review;
-        bPreview.classList.toggle("on", ui.previewResult);
+        syncPreviewButton(ui.previewResult);
         redraw();
     }
     function closeReview() {
         ui.review = null;
         ui.previewResult = false;
-        bPreview.classList.remove("on");
+        syncPreviewButton(false);
         showResults(false);
         redraw();
     }
@@ -1680,12 +1734,23 @@ export function mountCanvasEditor(node, state, container) {
         node._e2goCanvasRedraw?.(refit);
     });
     cmpLayer.addEventListener("click", () => {
-        const img = reviewImg();
+        const img = ui.review?.layerImgs?.[ui.review.idx] || reviewImg();
         if (!img) return;
+        if (ui.review?.cropBox && !ui.review?.layersRequired) {
+            setStatus("This crop result has no editable layer data. Restart ComfyUI after updating, then generate a new result.", { warn: true, ms: 10000 }); return;
+        }
+        if (ui.review?.layersRequired && !ui.review.layerImgs?.[ui.review.idx]) {
+            setStatus("Result layer failed to load. Reopen the result before adding it as a layer.", { warn: true }); return;
+        }
         if (!model.hasContent(state)) { setStatus("no canvas yet — ✓ BG first, then add other results as layers"); return; }
         commitXform();
-        if (model.addImageLayer(state, img) > 0) setMode("paint");
+        cancelExpand();
+        if (!model.acceptResultLayer(state, img)) {
+            setStatus("Result size differs from the canvas. Use as background or restore the original canvas size.", { warn: true }); return;
+        }
         closeReview();
+        applyModeInstrument();
+        setStatus("Result accepted as a layer · mask cleared · working layer ready · Undo restores the previous canvas", { ms: 8000 });
     });
 
     // Session-stash accessors: the review images live only in this closure,
@@ -1718,6 +1783,8 @@ export function mountCanvasEditor(node, state, container) {
         // once the display has a real size (see redraw's pendingRelView). No
         // stored view -> a clean re-fit.
         if (s.relView) {
+            clearTimeout(ui.refitArmTimer);
+            ui.refitArmed = false;
             ui.pendingRelView = s.relView;
         } else {
             ui.view.fitted = false;
@@ -1728,10 +1795,10 @@ export function mountCanvasEditor(node, state, container) {
     // Status line for out-of-closure callers (powder_canvas.js bg loads).
     node._e2goCanvasSetStatus = (msg, opts) => setStatus(msg, opts);
     node._e2goCanvasGetReview = () =>
-        ui.review ? { imgs: ui.review.imgs, idx: ui.review.idx, cropBox: ui.review.cropBox, previewOn: ui.previewResult } : null;
+        ui.review ? { ...ui.review, previewOn: ui.previewResult } : null;
     node._e2goCanvasSetReview = (review) => {
         if (!review?.imgs?.length) return;
-        ui.review = { imgs: review.imgs, idx: review.idx || 0, cropBox: review.cropBox };
+        ui.review = { ...review, idx: review.idx || 0 };
         updateCmpCnt();
         showResults(true);
         // Preserve whether the result was being previewed when the node died
@@ -1739,16 +1806,18 @@ export function mountCanvasEditor(node, state, container) {
         setPreview(review.previewOn !== false);
         scheduleRedraw();
     };
-    node._e2goCanvasShowReview = (urls, cropBox = null) => {
+    node._e2goCanvasShowReview = (urls, cropBox = null, layerUrls = []) => {
         // NO hasContent gate: results must arm on an EMPTY canvas too (user
         // cleared the bg, then generated — the palette is the only way to
         // pull the fresh result in; ✓ BG creates the canvas at native size).
         if (!urls?.length) return;
 
-        const imgs = [];
+        const imgs = [], layerImgs = [];
+        const layersRequired = layerUrls.length === urls.length;
+        const total = urls.length + (layersRequired ? layerUrls.length : 0);
         let settled = 0, failed = 0;
         const finish = () => {
-            if (++settled !== urls.length) return;
+            if (++settled !== total) return;
             const ok = imgs.filter(Boolean);
             if (failed) console.warn(`[PowderCanvas] ${failed}/${urls.length} result image(s) failed to load`);
             if (!ok.length) {
@@ -1758,7 +1827,7 @@ export function mountCanvasEditor(node, state, container) {
             // Results arrive previewed full-frame: the strip opens and the
             // current result is shown over the canvas so the user can page
             // through and adopt (✓ BG) or drop as a layer (⊕ Layer).
-            ui.review = { imgs: ok, idx: 0, cropBox };
+            ui.review = { imgs: ok, layerImgs: layerImgs.filter((_, i) => !!imgs[i]), layersRequired, idx: 0, cropBox };
             updateCmpCnt();
             showResults(true);
             setPreview(true);
@@ -1772,6 +1841,13 @@ export function mountCanvasEditor(node, state, container) {
             im.onerror = () => { failed++; imgs[i] = null; finish(); };
             im.src = u;
             imgs[i] = im;
+        });
+        if (layersRequired) layerUrls.forEach((u, i) => {
+            const im = new Image();
+            layerImgs[i] = im;
+            im.onload = finish;
+            im.onerror = () => { layerImgs[i] = null; finish(); };
+            im.src = u;
         });
     };
     applyModeInstrument();
@@ -1957,13 +2033,13 @@ export function mountCanvasEditor(node, state, container) {
         sharpenAction.title = paintActions ? `Sharpen ${activePaintName()} (Shift: stronger)` : "Sharpen soft mask edges (Shift: stronger)";
         for (const button of layersList.querySelectorAll(".clear-layer")) button.disabled = viewingResult || !hasCanvas;
         side.style.opacity = viewingResult ? "0.6" : "1";
-        saveInfo.textContent = hasCanvas ? `${node._e2goCanvasSaveState || "Layers saved"} · ${state.rememberMask ? "mask persistence on" : "mask is temporary"}` : "";
+        saveInfo.textContent = hasCanvas ? `${node._e2goCanvasSaveState || "Layers saved"} · ${maskSaveLabel()}` : "";
         rememberMask.checked = !!state.rememberMask;
         if (ui.maskStatusDirty !== state.dirty) {
             ui.maskStatusDirty = state.dirty;
             ui.maskStatus = model.maskHasContent(state);
         }
-        rememberMaskLabel.title = `${ui.maskStatus ? "Mask applies to generation" : "Mask is empty"} · ${state.rememberMask ? "saved with workflow after upload" : "temporary, not saved"}`;
+        rememberMaskLabel.title = `${ui.maskStatus ? "Mask applies to generation" : "Mask is empty"} · ${maskSaveLabel()}`;
         // History buttons mirror the stacks — a disabled ↶ says "nothing to undo".
         bUndo.disabled = state.undoStack.length === 0;
         bRedo.disabled = state.redoStack.length === 0;

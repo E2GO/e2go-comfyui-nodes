@@ -218,6 +218,49 @@ export function addImageLayer(state, img) {
     return idx;
 }
 
+// Accept a generation as a single document transaction. Image layers supplied
+// by Review already contain the stitch alpha; never mask them a second time.
+export function acceptResultLayer(state, img) {
+    if (!hasContent(state)) return false;
+    const width = img.naturalWidth || img.width, height = img.naturalHeight || img.height;
+    if (width !== state.width || height !== state.height) return false;
+    pushUndo(state, "document");
+    const spare = state.layers.findIndex((layer, i) => i > 0 && layer.visible !== false
+        && ((layer.workingLayer && layer.name === "Working layer") || (i === 1 && layer.name === "Paint 0"))
+        && !contentBBox(layer.canvas));
+    const working = spare > 0 ? state.layers.splice(spare, 1)[0]
+        : makeLayer("paint", state.width, state.height, "Working layer");
+    working.name = "Working layer";
+    working.workingLayer = true;
+    const names = new Set(state.layers.map(layer => layer.name));
+    let number = 1;
+    while (names.has(`Generation ${number}`)) number++;
+    const result = makeLayer("paint", state.width, state.height, `Generation ${number}`);
+    result.canvas.getContext("2d").drawImage(img, 0, 0);
+    state.layers.push(result, working);
+    state.activeLayer = state.layers.length - 1;
+    state.mask.getContext("2d").clearRect(0, 0, state.width, state.height);
+    state._maskFile = null;
+    state._layerFiles = [];
+    state.dirty++;
+    bumpPaint(state);
+    return true;
+}
+
+export function moveLayer(state, from, to) {
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < 1
+        || from >= state.layers.length || to >= state.layers.length || from === to) return false;
+    pushUndo(state, "document");
+    const active = state.layers[state.activeLayer];
+    const [layer] = state.layers.splice(from, 1);
+    state.layers.splice(to, 0, layer);
+    state.activeLayer = state.layers.indexOf(active);
+    state._layerFiles = [];
+    state.dirty++;
+    bumpPaint(state);
+    return true;
+}
+
 export function setLayerVisible(state, index, visible) {
     const layer = state.layers[index];
     if (!layer) return;
@@ -867,6 +910,7 @@ export function serializeState(state, persistedPaint = -1, persistedMask = -1) {
                 ...(file ? { file } : { dataUrl }),
                 visible: layer.visible !== false,
                 name: layer.name || null,
+                ...(layer.workingLayer ? { workingLayer: true } : {}),
             };
         }),
         activeLayer: state.activeLayer,
@@ -902,6 +946,7 @@ export async function restoreState(state, data) {
         // Legacy saves have no names — fall back to positional numbering.
         const layer = makeLayer("paint", data.width, data.height, entry.name || `Paint ${i + 1}`);
         layer.visible = entry.visible !== false;
+        layer.workingLayer = entry.workingLayer === true;
         state.layers.push(layer);
         if (entry.dataUrl) await loadInto(layer.canvas, entry.dataUrl);
     }

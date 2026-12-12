@@ -34,7 +34,7 @@ These are combinations of tools, not complete wiring diagrams. The [ready-to-ope
 
 ## Installation
 
-**Manager installation:** select version **2.1.1** explicitly when it is available. Registry review may delay availability or block installation. If this version is unavailable, use the Git installation below or wait for review. Avoid automatic downgrades to an older release.
+**Manager installation:** select version **2.1.2** explicitly when it is available. Registry review may delay availability or block installation. If this version is unavailable, use the Git installation below or wait for review. Avoid automatic downgrades to an older release.
 
 Before reinstalling, back up the entire package folder outside `custom_nodes/`: personal styles and wildcard files are stored inside it.
 
@@ -54,9 +54,9 @@ For Registry installations, follow the temporary Manager instructions above. Reg
 
 **2.0 is a major update. Existing node identifiers are preserved, but some API inputs and bundled styles have changed. Matching results from old workflows are not guaranteed.**
 
-Before updating, save your workflows and copy the entire installed package folder somewhere **outside ComfyUI's `custom_nodes/`**. This preserves `styles/`, `wildcards/`, and, for Git installs, `.git` and any stashes. Older bundled style files such as `styles/sdxl_styles_custom.json` are removed in 2.0; preserve your edits before updating. For Registry migration, wait until 2.1.1 is available following review before moving the old installation.
+Before updating, save your workflows and copy the entire installed package folder somewhere **outside ComfyUI's `custom_nodes/`**. This preserves `styles/`, `wildcards/`, and, for Git installs, `.git` and any stashes. Older bundled style files such as `styles/sdxl_styles_custom.json` are removed in 2.0; preserve your edits before updating. For Registry migration, wait until 2.1.2 is available following review before moving the old installation.
 
-**Registry 1.0.0:** its published archive lacks `pyproject.toml`, so Manager may not recognize the existing installation. Update can fail with “Path not found”, while a new install can fail with “Install path already exists”. After making the backup, stop ComfyUI and move the old package folder (normally `custom_nodes/powder-nodes`) outside `custom_nodes/`. Restart ComfyUI and explicitly select Powder Nodes **2.1.1** in Manager's version selector. Restore your wildcard files and import your personal styles as described below, then restart ComfyUI and reload the browser. Do not copy the old package or its entire `styles/` folder over the new installation, and do not leave two copies of Powder Nodes in `custom_nodes/`.
+**Registry 1.0.0:** its published archive lacks `pyproject.toml`, so Manager may not recognize the existing installation. Update can fail with “Path not found”, while a new install can fail with “Install path already exists”. After making the backup, stop ComfyUI and move the old package folder (normally `custom_nodes/powder-nodes`) outside `custom_nodes/`. Restart ComfyUI and explicitly select Powder Nodes **2.1.2** in Manager's version selector. Restore your wildcard files and import your personal styles as described below, then restart ComfyUI and reload the browser. Do not copy the old package or its entire `styles/` folder over the new installation, and do not leave two copies of Powder Nodes in `custom_nodes/`.
 
 **Git installs:** a manual `git pull` can stop on conflicting local edits. Manager's Git updater can instead stash tracked edits without restoring them, and can reset the checkout; an untracked file whose name is now supplied by 2.0 can also be overwritten. Back up before using either update path. If Manager already stashed edits, inspect `git stash list` and `git stash show -p "stash@{0}"` in the package folder to locate them; extract the needed entries into your user style file rather than blindly applying the whole stash to 2.0. Stashes do not guarantee recovery of overwritten untracked files.
 
@@ -309,13 +309,14 @@ Use **Edit canvas** for image layers and masks. Repaint redraws the source; Repa
 - Use the Canvas **Undo / Redo buttons**. Graph undo/redo shortcuts are blocked while the editor is active; outside it, ComfyUI keeps its usual shortcuts.
 - **Mask** supports Invert, Expand, Shrink, Blur, Sharpen and Clear mask. **Paint** supports Blur, Sharpen and Clear paint on the active paint layer. These bottom-panel editing actions are disabled in **None** mode.
 - The color picker stays below the scrollable layer list. Clicking the mask-color swatch opens it. The old preset color swatches have been removed.
-- Review results with the arrows or Thumbnails, then choose **Use as background** or **Add as layer**. Adding a result as a layer closes the current result set.
+- Review results with the arrows or Thumbnails, then choose **Use as background** or **Add as layer**. Adding a result creates a named Generation layer, clears the used mask and prepares an empty working layer above it without switching your tool mode. Crop results retain transparency outside the edited region and their original feathering. Undo restores the previous stack and mask. Results generated before this update need to be regenerated to provide editable crop layers.
+- Drag layers within the stack or use their up/down buttons. Background stays at the bottom. Layer order is saved with the workflow; reordering supports Undo/Redo.
 
-**Saving:** paint layers are retained in workflow saves; the mask is temporary unless **Save mask in workflow** is enabled. Recent unsaved pixel changes are embedded when the graph is serialized, so you can save immediately after a stroke using ComfyUI's own Save/Save As command. **Save Canvas + workflow** explicitly saves Canvas assets and the workflow together. Browser “Save page” is not a workflow save. Canvas assets and queued snapshots live in `ComfyUI/input/e2go_canvas`; keep them while saved workflows, queue items or history still need them. A workflow JSON alone does not include every external image or model file.
+**Saving:** paint layers are retained in workflow saves; the browser keeps a local draft of the mask and editor view for the last 32 Canvas documents. Reopen the same workflow in the same browser profile and at the same ComfyUI address to recover it. Clearing site data removes local drafts. Enable **Save mask in workflow** to keep the mask with the workflow across browsers. A saved workflow mask takes precedence over the local draft. Recent unsaved pixel changes are embedded when the graph is serialized, so you can save immediately after a stroke using ComfyUI's own Save/Save As command. **Save Canvas + workflow** explicitly saves Canvas assets and the workflow together. Browser “Save page” is not a workflow save. Canvas assets and queued snapshots live in `ComfyUI/input/e2go_canvas`; keep them while saved workflows, queue items or history still need them. A workflow JSON alone does not include every external image or model file.
 
 ## Example workflows
 
-The [workflow folder](example_workflows) contains 17 FULL templates, including a combined Qwen-Image-2512 / Edit-2511 workflow. These replace the older Simple, Generate, Edit and Img2Img templates. Choose a supported mode inside each graph. Each includes four prompt-enhancement levels: MINIMAL, SIMPLE, HIGH DETAILS and SUPER DETAILS. Select your installed model files in the loaders. SIMPLE outputs English; HIGH DETAILS and SUPER DETAILS may invent details. Additional instructions apply to the current enhancement. Enhanced mode can rerun the language model for each queued job.
+The [workflow folder](example_workflows) contains 18 FULL templates, including a combined Qwen-Image-2512 / Edit-2511 workflow. These replace the older Simple, Generate, Edit and Img2Img templates. Choose a supported mode inside each graph. Each includes four prompt-enhancement levels: MINIMAL, SIMPLE, HIGH DETAILS and SUPER DETAILS. Select your installed model files in the loaders. SIMPLE outputs English; HIGH DETAILS and SUPER DETAILS may invent details. Additional instructions apply to the current enhancement. Enhanced mode can rerun the language model for each queued job.
 
 **FLUX.2 Klein:** Install both checkpoints before using this switchable template: ComfyUI validates both loaders even though only one branch runs. The FLUX.2 template offers **Standard / KV**: `flux-2-klein-9b-fp8.safetensors` or `flux-2-klein-9b-kv-fp8.safetensors`. Only the selected model runs; the KV branch includes FluxKVCache. Both use Qwen3 8B (`flux2`), Flux2 VAE and the Flux 2 Klein Distilled sampler profile: 4 steps, CFG 1, Euler/simple. For reference-image editing, use the FULL workflow and select **Edit**. Repaint is ordinary img2img; KV caching benefits reference-image editing. This template does not use the separate Base checkpoint.
 
@@ -331,6 +332,7 @@ The [workflow folder](example_workflows) contains 17 FULL templates, including a
 | Boogu Edit | [FULL](example_workflows/E2GO_Boogu_Edit_FULL.json) |
 | Boogu Edit Turbo | [FULL](example_workflows/E2GO_Boogu_Edit_Turbo_FULL.json) |
 | MOSS SFT | [FULL](example_workflows/E2GO_MOSS_SFT_FULL.json) |
+| MOSS SFT Turbo - 4 steps | [FULL](example_workflows/E2GO_MOSS_SFT_Turbo_FULL.json) |
 | Krea2 Turbo | [FULL](example_workflows/E2GO_Krea2_Turbo_FULL.json) |
 | Qwen 2.1 | [FULL](example_workflows/E2GO_Qwen21_FULL.json) |
 | Qwen-Image-2512 + Qwen-Image-Edit-2511 | [Switchable FULL](example_workflows/E2GO_Qwen_2512_2511_FULL.json) |
@@ -377,13 +379,15 @@ Powder Ideogram 4.6 Snapback follows Image Conditioning stitch: cropped, trimmed
 
 ![Image to Prompt and optional Enhancer](assets/images/image-to-prompt.png)
 
-All 17 FULL model workflows now include the same compact **Image → Prompt** and **Optional Enhancer** groups. Select **My text** to use your prompt, or **From image** to describe an uploaded reference. Choose an As in image / Creative details / Creative reinterpretation variant, then use it directly or enhance it. The description uses the workflow's existing enhancer encoder without Magic LoRA; no additional encoder loader is added. This reference is independent of the Canvas image used for editing. Edit workflows still require their Canvas source.
+All 18 FULL model workflows now include the same compact **Image → Prompt** and **Optional Enhancer** groups. Select **My text** to use your prompt, or **From image** to describe an uploaded reference. Choose an As in image / Creative details / Creative reinterpretation variant, then use it directly or enhance it. The description uses the workflow's existing enhancer encoder without Magic LoRA; no additional encoder loader is added. This reference is independent of the Canvas image used for editing. Edit workflows still require their Canvas source.
 
 Model files are selected in one compact block. Open its subgraph, or the description/enhancer subgraphs, for advanced controls. Canvas, model/task switches and sampling remain on the main graph. The description branch is inactive while My text is selected, unless you enable its optional All six variants preview.
 
 The [Krea 2 FULL workflow](example_workflows/E2GO_Krea2_Turbo_FULL.json), like the other FULL templates, supports both manual text and image description. Master instructions live inside native subgraphs; open them to adjust advanced settings. The optional All six variants preview is disabled initially (Ctrl+M enables it). Describe image reads the reference without applying image-editing instructions. Invalid or incomplete responses stop with an explanation.
 
 Prompt variants are labeled **As in image**, **Creative details**, and **Creative reinterpretation**, each Compact or Extended. The first pair describes visible content; the other pairs add new details. The selector accepts fenced blocks, six explicitly labeled sections, or numbered interpretations with Compact / Extended paragraphs. Missing or ambiguous variants stop with an explanation.
+
+The main Enhancer group exposes **detail** beside seed: **MINIMAL / SIMPLE / HIGH DETAILS / SUPER DETAILS**. The selected level stays synchronized with the master selector inside the subgraph and survives saving and reopening. Open the subgraph only to edit master text or advanced settings. **Original / Enhanced** still enables or bypasses enhancement.
 
 ### Canvas and size controls
 
@@ -404,3 +408,5 @@ All FULL templates start with `A red ceramic teapot on a pale wooden table, soft
 [GNU Affero General Public License v3.0](LICENSE).
 
 **English** | [Русский](README.ru.md)
+
+MOSS SFT Turbo is a separate Generate-only workflow. It requires the [4-step adapter](https://huggingface.co/lvladikov/MOSS-SFT-Distill-4step-LoRA), strength 1, CFG 1 and its exact sigma schedule; keep the base MOSS SFT workflow for Repaint and Repair.

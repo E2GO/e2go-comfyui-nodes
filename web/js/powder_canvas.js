@@ -428,8 +428,8 @@ const SESSION_CANVAS_CAP = 8;
 const SESSION_CANVAS_BYTE_BUDGET = 512 * 1024 * 1024; // ~512 MB retained max
 function stashBytes(entry) {
     const st = entry?.state;
-    const reviewBytes = (entry?.review?.imgs || []).reduce((sum, img) =>
-        sum + (img.naturalWidth || img.width || 0) * (img.naturalHeight || img.height || 0) * 4, 0);
+    const reviewBytes = [...(entry?.review?.imgs || []), ...(entry?.review?.layerImgs || [])].reduce((sum, img) =>
+        sum + (img?.naturalWidth || img?.width || 0) * (img?.naturalHeight || img?.height || 0) * 4, 0);
     if (!st?.width) return reviewBytes;
     const frame = st.width * st.height * 4;
     const undoDepth = (st.undoStack?.length || 0) + (st.redoStack?.length || 0);
@@ -447,6 +447,136 @@ function stashSet(key, entry) {
         total -= stashBytes(sessionCanvas.get(oldestKey));
         sessionCanvas.delete(oldestKey); // oldest first
     }
+}
+
+// Browser-only recovery. Never attach the draft to a widget or a prompt.
+let draftDatabase;
+function openDrafts() {
+    return draftDatabase ||= new Promise((resolve, reject) => {
+        const req = indexedDB.open("powder-canvas-drafts", 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("drafts").createIndex("updated", "updated");
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => resolve(req.result);
+    });
+}
+
+function attachDraft(node, state) {
+    let timer, db, previous, disposed = false, warned = false;
+    function failed(error) {
+        if (warned || disposed) return;
+        warned = true;
+        console.warn("[PowderCanvas] Browser recovery unavailable", error);
+        node._e2goDraftUnavailable = true;
+        node._e2goCanvasSetStatus?.("Local recovery unavailable. Enable Save mask in workflow to keep your mask.", { warn: true, ms: 10000 });
+    }
+    openDrafts().then(value => { db = value; }).catch(failed);
+    function key() {
+        if (!state.width || !state.mask || node.id == null) return null;
+        const id = model.sessionRevision(state).split(":")[0];
+        // Comfy may renumber an unsaved tab while restoring the same document.
+        const path = node._e2goWfKey || "";
+        const workflow = /^workflows\/Unsaved Workflow(?: \(\d+\))?\.json$/i.test(path) ? "" : path;
+        return JSON.stringify([workflow, node.id, id, node._e2goDroppedBg || "", state.width, state.height]);
+    }
+    let pending;
+    const emergencyKey = id => "powder-canvas-pending:" + id;
+    function flush(leaving = false) {
+        clearTimeout(timer);
+        timer = null;
+        if (!db || disposed || node._e2goRestoreSnapshot || !state.width) return;
+        try {
+            const id = key(), ui = node._e2goCanvasGetUiState?.();
+            if (!id || !ui) return;
+            const {mode, instrument, transformTarget, maskOverlay, relView} = ui;
+            const view = {mode, instrument, transformTarget, maskOverlay, relView};
+            const stamp = JSON.stringify([id, state.dirty, state.rememberMask, view]);
+            if (stamp === previous && !(leaving && pending)) return;
+            const mask = state.rememberMask ? null : model.canvasPng(state.mask);
+            const record = {view, mask, updated: Date.now()};
+            // A navigation can abort an IndexedDB transaction before commit.
+            // Keep a synchronous fallback only while the last write is pending.
+            if (leaving) {
+                try { localStorage.setItem(emergencyKey(id), JSON.stringify(record)); } catch { /* IndexedDB remains primary */ }
+            }
+            const tx = db.transaction("drafts", "readwrite");
+            pending = tx;
+            tx.oncomplete = () => {
+                if (pending === tx) pending = null;
+                try {
+                    const k = emergencyKey(id);
+                    const fallback = localStorage.getItem(k);
+                    if (fallback && JSON.parse(fallback).updated <= record.updated) localStorage.removeItem(k);
+                } catch { /* storage disabled */ }
+            };
+            tx.onabort = () => { previous = null; failed(tx.error); };
+            const store = tx.objectStore("drafts");
+            store.put(record, id);
+            // Bound retained documents without reading old pixel data.
+            let count = 0;
+            store.index("updated").openKeyCursor(null, "prev").onsuccess = event => {
+                const cursor = event.target.result;
+                if (!cursor) return;
+                if (++count > 32) store.delete(cursor.primaryKey);
+                cursor.continue();
+            };
+            previous = stamp;
+        } catch (error) { failed(error); }
+    }
+    node._e2goScheduleDraft = () => {
+        if (timer || disposed || !state.width || node._e2goRestoreSnapshot) return;
+        timer = setTimeout(() => {
+            timer = null;
+            if (node._e2goCanvasIsInteracting?.()) node._e2goScheduleDraft();
+            else flush();
+        }, 300);
+    };
+    node._e2goRecoverDraft = async () => {
+        const id = key(), dirty = state.dirty;
+        try {
+            db = await openDrafts();
+            let entry = await new Promise((resolve, reject) => {
+                const req = db.transaction("drafts").objectStore("drafts").get(id);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+            try {
+                const fallback = JSON.parse(localStorage.getItem(emergencyKey(id)));
+                if (fallback && (!entry || fallback.updated >= entry.updated)) entry = fallback;
+            } catch { /* storage disabled */ }
+            if (!entry || disposed) return;
+            let img;
+            if (!state.rememberMask && /^data:image\/png;base64,/.test(entry.mask)) {
+                img = new Image();
+                img.src = entry.mask;
+                await img.decode();
+            }
+            if (disposed || dirty !== state.dirty || id !== key() || node._e2goCanvasIsInteracting?.()) return;
+            if (img && img.width === state.width && img.height === state.height) {
+                const ctx = state.mask.getContext("2d");
+                ctx.clearRect(0, 0, state.width, state.height);
+                ctx.drawImage(img, 0, 0);
+                state.dirty++;
+            }
+            node._e2goCanvasSetUiState?.(entry.view);
+            node._e2goCanvasRedraw?.(false);
+        } catch (error) { failed(error); }
+    };
+    node._e2goForgetDraft = () => {
+        const id = key();
+        previous = null;
+        try { localStorage.removeItem(emergencyKey(id)); } catch { /* storage disabled */ }
+        if (id) openDrafts().then(d => d.transaction("drafts", "readwrite").objectStore("drafts").delete(id)).catch(failed);
+    };
+    const leave = () => flush(true);
+    const hide = () => { if (document.hidden) leave(); };
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", hide);
+    node._e2goDetachDraft = () => {
+        flush();
+        disposed = true;
+        window.removeEventListener("pagehide", leave);
+        document.removeEventListener("visibilitychange", hide);
+    };
 }
 
 function activeWfKey() {
@@ -549,7 +679,10 @@ api.addEventListener("executed", (ev) => {
     if (target._e2goLastReviewKey === key) return;
     target._e2goLastReviewKey = key;
     console.info(`[PowderCanvasReview] delivering ${urls.length} result(s) to canvas #${target.id}`);
-    target._e2goCanvasShowReview?.(urls, output.e2go_crop_box?.[0] || null);
+    const layerEntries = output.e2go_canvas_layers;
+    const layerUrls = Array.isArray(layerEntries) && layerEntries.length === entries.length
+        ? layerEntries.map(im => api.apiURL(`/view?filename=${encodeURIComponent(im.filename)}&subfolder=${encodeURIComponent(im.subfolder || "")}&type=temp`)) : [];
+    target._e2goCanvasShowReview?.(urls, output.e2go_crop_box?.[0] || null, layerUrls);
 });
 
 app.registerExtension({
@@ -653,6 +786,7 @@ app.registerExtension({
                     // Save As / tab autosave can serialize before image decoding
                     // finishes. Keep the incoming document, not empty canvases.
                     const restoringSnapshot = structuredClone(ed);
+                    if (typeof ed.sessionRevision === "string") state._sessionId = ed.sessionRevision.split(":")[0];
                     this._e2goRestoreSnapshot = restoringSnapshot;
                     // New saves reference paint layers by server filename; turn
                     // those into /view URLs restoreState can load (old saves keep
@@ -679,7 +813,7 @@ app.registerExtension({
                         // setBackground preserves same-size paint/mask, so the
                         // dropped bg loads AFTER strokes are back.
                         return finishWithDroppedBg({ force: "fit", preserveAlpha: true });
-                    }).catch((e) => {
+                    }).then(() => this._e2goRecoverDraft?.()).catch((e) => {
                         // A corrupt layer dataUrl rejects mid-loop; recover what
                         // we can (bg at least) instead of a dead half-state.
                         console.warn("[PowderCanvas] snapshot restore failed:", e);
@@ -710,6 +844,7 @@ app.registerExtension({
         node._e2goCanvasState = state;
 
         node._e2goWfKey = activeWfKey();
+        attachDraft(node, state);
         // Debounced server persist of the paint stack on idle: the queue hook
         // persists synchronously before every prompt, and this is the
         // between-queues safety net so an explicit .json save (no intervening
@@ -767,6 +902,7 @@ app.registerExtension({
             }
         };
         node._e2goOnCanvasChanged = () => {
+            node._e2goScheduleDraft?.();
             // Only schedule when a PAINT layer changed (mask/view churn is
             // ignored — see persistLayers), so mask painting stays smooth.
             if ((state.paintDirty || 0) === node._e2goLayersPersistedPaint
@@ -787,6 +923,7 @@ app.registerExtension({
         // switch) — canvas objects are kept by reference, no encode cost.
         const prevOnRemoved = node.onRemoved;
         node.onRemoved = function (...args) {
+            this._e2goDetachDraft?.();
             if (typeof prevOnRemoved === "function") {
                 try { prevOnRemoved.apply(this, args); } catch {}
             }
@@ -812,6 +949,7 @@ app.registerExtension({
         // Remove the image entirely: empty canvas + no recovery bg, so neither
         // a reload nor a workflow save brings it back.
         node._e2goCanvasClearBase = () => {
+            node._e2goForgetDraft?.();
             node._e2goCanvasCancelExpand?.();
             node._e2goDroppedBg = null;
             sessionCanvas.delete(canvasStashKey(node));
@@ -857,6 +995,7 @@ app.registerExtension({
             ++dropSeq;
             await node._e2goCanvasWaitForLoad();
             while (node._e2goPersistBusy) await node._e2goPersistBusy;
+            node._e2goForgetDraft?.();
             clearTimeout(persistTimer);
             persistTimer = null;
             node._e2goDroppedBg = null;
